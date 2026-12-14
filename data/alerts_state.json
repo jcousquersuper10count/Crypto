@@ -12,8 +12,8 @@
   "ia_gemini": "ok",
   "ia_groq": "ok"
  },
- "ordres_ia": "[{\"actif\": \"BTC\", \"part\": -0.0501}, {\"actif\": \"ETH\", \"part\": -0.0501}]",
- "dernier_resume": "2026-12-13",
+ "ordres_ia": "[]",
+ "dernier_resume": "2026-12-14",
  "chat_id": 1774846143,
  "regles": {
   "crypto": true,
