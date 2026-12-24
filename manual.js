@@ -13,11 +13,10 @@
   const saveLocal = () => { try { localStorage.setItem(LS, JSON.stringify(list)); } catch (e) {} };
   async function saveServer() {
     if (window.dataMode !== 'key') return { status: 'ok', local: true };
-    // ancien script Google : il refuse les opérations du PEA, qui restent alors dans ce navigateur
-    const envoi = PEA.pretScript() ? list : list.filter(e => e.acct !== 'PEA');
-    const j = await gasPost({ action: 'manual_save', list: envoi });
-    if (j && j.status === 'ok' && PEA.pretScript() && list.some(e => e.loc)) { list.forEach(e => { delete e.loc; }); saveLocal(); }
-    return j;
+    // le PEA a ses propres lignes dans la même liste : on les reprend telles qu'elles sont à cet instant
+    const s = await gasGet('read');
+    if (!s || s.status !== 'ok' || !Array.isArray(s.manual)) return s;
+    return gasPost({ action: 'manual_save', list: list.concat(s.manual.filter(PEA.speciale)) });
   }
   const ACCT = { Neverless: 'Neverless', Revolut_Crypto: 'Revolut Crypto', Revolut_Robo: 'Revolut Robo', PEA: 'PEA' };
   const SENS = { buy: 'Achat', sell: 'Vente', dep: 'Versement', div: 'Dividende' };
@@ -40,7 +39,6 @@
       if (t._manual) return; const tp = (t.Type || '').toUpperCase();
       if (tp.includes('BUY') || tp.includes('SELL')) o.push({ sym: (t.Ticker || '').trim(), side: tp.includes('BUY') ? 'buy' : 'sell', qty: pn(t.Quantity), t: Date.parse(t.Date) });
     });
-    if (acct === 'PEA') return PEA.reelles();
     return o;
   }
   function absorbed(entries) {
@@ -75,17 +73,13 @@
     const local = loadLocal();
     let push = false;
     if (window.dataMode === 'key' && Array.isArray(window.serverManual)) {
-      list = window.serverManual.slice();
-      // PEA saisi avant la mise à jour du script : gardé ici, puis envoyé dès que le script l'accepte
-      const reste = local.filter(e => e.loc && !list.some(x => x.id === e.id));
-      if (reste.length) { list = list.concat(reste); if (PEA.pretScript()) push = true; }
-      if (!window.serverManual.length && local.some(e => !e.loc) && !window._manualPushed) { list = local; push = true; window._manualPushed = true; }
+      list = window.serverManual.filter(e => !PEA.speciale(e));
+      if (!list.length && local.length && !window._manualPushed) { list = local; push = true; window._manualPushed = true; }
       window.serverManual = null;
     } else if (!list.length) list = local;
     const gone = absorbed(list);
     if (gone.size) { list = list.filter(e => !gone.has(e.id)); push = true; window.manualAbsorbed = gone.size; }
-    PEA.saisies(list.filter(e => e.acct === 'PEA'));
-    list.filter(e => e.acct !== 'PEA').forEach(e => { const [k, row] = toRow(e); if (k === 'rc') rcTx.push(row); else if (k === 'rr') rrTx.push(row); else sbTx.push(row); });
+    list.forEach(e => { const [k, row] = toRow(e); if (k === 'rc') rcTx.push(row); else if (k === 'rr') rrTx.push(row); else sbTx.push(row); });
     saveLocal();
     if (push) saveServer();
     renderList();
@@ -95,7 +89,7 @@
     const n = list.length, c = $('moCount');
     if (c) { c.hidden = !n; c.textContent = n; }
     const sorted = list.slice().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-    const li = sorted.map(e => `<li><span class="mo-side ${e.side}">${SENS[e.side]}</span><span>${e.acct !== 'PEA' ? `<b>${fqty(+e.qty)} ${e.sym}</b> à ${fe(+e.price)}` : e.side === 'dep' ? `<b>${fe(+e.qty)}</b>` : e.side === 'div' ? `<b>${fe(+e.qty)}</b> ${PEA.nom(e.sym)}` : `<b>${fqty(+e.qty)} ${PEA.nom(e.sym)}</b> à ${fe(+e.price)}`}<small>${ACCT[e.acct]} · ${new Date(e.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><button type="button" class="mo-del" onclick="delManual('${e.id}')" aria-label="Supprimer cette saisie">Supprimer</button></li>`).join('');
+    const li = sorted.map(e => `<li><span class="mo-side ${e.side}">${SENS[e.side]}</span><span><b>${fqty(+e.qty)} ${e.sym}</b> à ${fe(+e.price)}<small>${ACCT[e.acct]} · ${new Date(e.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><button type="button" class="mo-del" onclick="delManual('${e.id}')" aria-label="Supprimer cette saisie">Supprimer</button></li>`).join('');
     const ul = $('moList'); if (ul) ul.innerHTML = li || '<li class="muted">Aucune opération en attente.</li>';
     const imp = $('moImp');
     if (imp) {
@@ -177,11 +171,15 @@
       if (qty > h * 1.0001 + 1e-9) return err(`Tu ne détiens que ${fqty(Math.max(0, h))} ${acct === 'PEA' ? PEA.nom(sym) : sym} sur ${ACCT[acct]}.`);
     }
     const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), acct, side, sym, qty: +qty.toPrecision(12), price: +price.toPrecision(12), fee: +fee.toPrecision(8), date: dt.toISOString() };
-    if (acct === 'PEA' && !PEA.pretScript()) e.loc = true;
-    const before = list.slice();
-    list.push(e); saveLocal();
-    const j = await saveServer();
-    if (!j || j.status !== 'ok') { list = before; saveLocal(); return err('Non enregistré : ' + ((j && j.message) || 'script injoignable') + '.'); }
+    if (acct === 'PEA') {
+      const r = await PEA.ajouter(e);
+      if (r !== true) return err('Non enregistré : ' + r + '.');
+    } else {
+      const before = list.slice();
+      list.push(e); saveLocal();
+      const j = await saveServer();
+      if (!j || j.status !== 'ok') { list = before; saveLocal(); return err('Non enregistré : ' + ((j && j.message) || 'script injoignable') + '.'); }
+    }
     try { localStorage.setItem('vault_manual_acct', acct); } catch (x) {}
     $('moQty').value = ''; $('moFee').value = '0'; $('moSym').value = ''; $('moTot').innerHTML = '';
     await recompute();

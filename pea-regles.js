@@ -69,7 +69,8 @@ function decider({ numeros, ops, manuels, reglages, auj }) {
   }
   let libre = especes;
   const etf = lignes.filter(x => ETFS[x.isin]).reduce((s, x) => s + x.val, 0);
-  if (!(R.capital > 0)) out.push({ type: 'CHOISIR', nom: 'Ton versement', journal: 'Le montant versé sur le PEA n\'est pas encore enregistré.', regle: 'Ajoute-le avec « ＋ Opération », compte PEA, Versement.' });
+  // 1 € d'activation n'est pas encore un versement à placer
+  if (!(R.capital >= 100)) out.push({ type: 'CHOISIR', nom: 'Ton versement', journal: 'Il n\'est pas encore arrivé dans VAULT.', regle: 'Il apparaîtra à la prochaine lecture de Parqet. Pour aller plus vite : « ＋ Opération », compte PEA, Versement.' });
   else if (R.part === null) out.push({ type: 'CHOISIR', nom: "Ta part d'actions", journal: "C'est la part du PEA investie en bourse, ETF Monde compris. Le reste attend en espèces.", regle: "Choisis 40, 60 ou 80 % : VAULT calcule le montant à placer sur l'ETF Monde." });
   else {
     const m = Math.min(R.capital * R.part / 100 - R.poche - etf, libre);
@@ -82,7 +83,7 @@ function decider({ numeros, ops, manuels, reglages, auj }) {
     candidats.push(...n.lignes.filter(l => l.avis === 'A' && eligible(l) && potentiel(l) >= R.potentiel && l.opp >= 4 && l.sec >= 4 && l.cons >= 60 && !recents.has(l.isin) && !actions.some(x => x.isin === l.isin))
       .sort((a, b) => (b.opp + b.sec) - (a.opp + a.sec) || b.cons - a.cons));
     const secteurs = new Set(actions.map(x => mot(x.conseil)));
-    if (!perime && R.capital > 0) for (const l of candidats) {
+    if (!perime && R.capital >= 100) for (const l of candidats) {
       if (place <= 0) break;
       const q = Math.floor((Math.min(R.ligne, reste) - 1) / l.cours);
       if (q < 1 || secteurs.has(mot(l))) continue;

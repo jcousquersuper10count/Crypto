@@ -1,20 +1,19 @@
 /* VAULT — compte PEA (Trade Republic) : positions, cours, conseils d'Investir, décisions, import.
-   Rien de personnel n'est dans ce dépôt public : les opérations (onglet PEA), les conseils des derniers
-   numéros (onglet Investir) et les réglages sont dans la Google Sheet privée, lus avec la clé.
-   Tant que le script Google n'est pas à jour, ils restent dans ce navigateur puis sont envoyés d'eux-mêmes.
+   Rien de personnel n'est dans ce dépôt public. Les opérations, les réglages et le dernier numéro d'Investir
+   sont gardés avec les opérations en attente de VAULT, dans les propriétés du script Google, lues avec la clé :
+   deux lignes spéciales (vault-pea et vault-investir) que ce script accepte sans avoir à être modifié.
+   Les opérations du PEA vues par Parqet y arrivent d'elles-mêmes (.github/workflows/pea.yml).
    Cours : data/pea.json (clôture, chaque matin), sinon le dernier numéro d'Investir, sinon le dernier prix payé. */
 (function () {
   'use strict';
   const R = window.PeaRegles, $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LS = 'vault_pea', ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
-  const COLS = ['Id', 'Date', 'Type', 'ISIN', 'Nom', 'Quantite', 'Prix', 'Frais'];
-  const COLI = ['Num', 'Date', 'ISIN', 'Nom', 'Ticker', 'Cours', 'Avis', 'Objectif', 'Depuis', 'Avant', 'Opportunite', 'Securite', 'Consensus', 'Secteur', 'Zone'];
-  const CLEI = ['num', 'date', 'isin', 'nom', 'tk', 'cours', 'avis', 'obj', 'depuis', 'avant', 'opp', 'sec', 'cons', 'sect', 'zone'];
-  const NUMI = new Set(['cours', 'obj', 'opp', 'sec', 'cons', 'zone']);
+  const CLEI = ['isin', 'nom', 'tk', 'cours', 'avis', 'obj', 'depuis', 'avant', 'opp', 'sec', 'cons', 'sect', 'zone'];
+  const BOITE = 'vault-pea', BOITEI = 'vault-investir', MAX = 8500; // limite du script Google, toutes opérations en attente comprises
   const GARDES = 4; // numéros d'Investir conservés
   const TYPES = { achat: 'Achat', vente: 'Vente', dividende: 'Dividende', versement: 'Versement' };
-  let univ = {}, parTicker = {}, cotes = {}, ops = [], numeros = [], regl = {}, manuels = [], script = false, attente = null, cache = null;
+  let univ = {}, parTicker = {}, cotes = {}, ops = [], numeros = [], regl = {}, non = [], lu = '', avecCle = false, attente = null, cache = null;
 
   const univP = fetch('data/pea_univers.json').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(u => {
     univ = u; Object.entries(u).forEach(([i, v]) => { parTicker[v[0]] = i; });
@@ -25,54 +24,74 @@
   const local = () => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { return {}; } };
   const garder = o => { try { localStorage.setItem(LS, JSON.stringify(Object.assign(local(), o))); } catch (e) {} };
 
-  /* ---------- lignes de la feuille ⇄ objets ---------- */
-  const opsVers = l => [COLS].concat(l.map(o => [o.id, o.date, o.type, o.isin, o.nom, o.qte, o.prix, o.frais || 0].map(String)));
-  const opsDe = rows => rowsToObjs(rows).map(t => ({ id: t.Id, date: t.Date, type: t.Type, isin: t.ISIN, nom: t.Nom, qte: +t.Quantite || 0, prix: +t.Prix || 0, frais: +t.Frais || 0 }))
+  /* ---------- lignes spéciales ⇄ objets ---------- */
+  const LETTRE = { achat: 'a', vente: 'v', dividende: 'd', versement: 's' }, DELETTRE = Object.fromEntries(Object.entries(LETTRE).map(([k, v]) => [v, k]));
+  const speciale = e => e.id === BOITE || e.id === BOITEI;
+  // le script ne connaît que les trois comptes d'origine : la ligne en emprunte un, à 0 €, et porte ses données à part
+  const ligne = (id, o) => Object.assign({ id, acct: 'Revolut_Robo', side: 'buy', sym: 'PEA', qty: 1, price: 0, date: new Date().toISOString() }, o);
+  const opsVers = l => l.map(o => [o.id, o.date, LETTRE[o.type], o.isin, univ[o.isin] || o.type === 'versement' ? '' : o.nom, o.qte, o.prix, o.frais || 0]);
+  const opsDe = l => (l || []).map(([id, date, t, isin, nom, qte, prix, frais]) => ({ id: String(id), date, type: DELETTRE[t], isin, nom: nom || (t === 's' ? 'Versement' : ''), qte: +qte || 0, prix: +prix || 0, frais: +frais || 0 }))
     .filter(o => TYPES[o.type] && /^\d{4}-\d\d-\d\d$/.test(o.date));
-  const numVers = ns => [COLI].concat(ns.flatMap(n => n.lignes.concat(Object.entries(n.quotes || {}).filter(([i]) => R.ETFS[i]).map(([isin, cours]) => ({ isin, nom: '', cours })))
-    .map(l => CLEI.map(k => k === 'num' ? n.num : k === 'date' ? n.date : l[k] == null ? '' : String(l[k])))));
-  function numDe(rows) {
-    const par = {};
-    rowsToObjs(rows).forEach(t => {
-      const n = par[t.Num] = par[t.Num] || { num: t.Num, date: t.Date, lignes: [], quotes: {} }, l = {};
-      CLEI.slice(2).forEach((k, i) => { const v = t[COLI[i + 2]]; l[k] = NUMI.has(k) ? (v === '' || v == null ? null : +v) : v || ''; });
-      if (l.avis) n.lignes.push(l); else if (l.cours) n.quotes[l.isin] = l.cours;
-    });
-    return trier(Object.values(par));
+  const flux = async (octets, f) => new Uint8Array(await new Response(new Blob([octets]).stream().pipeThrough(f)).arrayBuffer());
+  // colonne par colonne, sans ce que data/pea_univers.json sait déjà ; du secteur, les règles ne lisent que le premier mot
+  const sect = s => /fonci[èe]re/i.test(s || '') ? 'FONCIÈRE' : String(s || '').split(' ')[0];
+  async function presser(n) {
+    const t = JSON.stringify([n.num, n.date, CLEI.map(k => n.lignes.map(l => (k === 'nom' || k === 'tk') && univ[l.isin] ? '' : k === 'sect' ? sect(l.sect) : l[k] == null ? '' : l[k])), Object.fromEntries(Object.entries(n.quotes || {}).filter(([i]) => R.ETFS[i]))]);
+    const o = await flux(new TextEncoder().encode(t), new CompressionStream('deflate'));
+    let s = ''; o.forEach(c => { s += String.fromCharCode(c); });
+    return btoa(s);
+  }
+  async function depresser(z) {
+    const o = await flux(Uint8Array.from(atob(z), c => c.charCodeAt(0)), new DecompressionStream('deflate'));
+    const [num, date, cols, quotes] = JSON.parse(new TextDecoder().decode(o));
+    await univP;
+    const vide = (k, u) => k === 'nom' && u ? u[1] : k === 'tk' && u ? u[0] : ['nom', 'tk', 'sect', 'avant', 'depuis'].includes(k) ? '' : null;
+    return { num, date, quotes, lignes: cols[0].map((isin, i) => Object.fromEntries(CLEI.map((k, c) => [k, cols[c][i] === '' ? vide(k, univ[isin]) : cols[c][i]]))) };
   }
   const trier = ns => ns.sort((a, b) => a.date < b.date ? 1 : -1).slice(0, GARDES);
   const unir = (a, b) => { const vus = new Set(a.map(o => o.id)); return a.concat(b.filter(o => !vus.has(o.id))); };
 
-  /* ---------- chargement ; appelé par loadSheets avec la réponse du script, ou null sans clé ---------- */
-  function charger(j) {
-    const l = local();
-    script = !!(j && j.tabs && Array.isArray(j.tabs.PEA));
-    ops = script ? opsDe(j.tabs.PEA) : l.ops || [];
-    numeros = script ? numDe(j.tabs.Investir || []) : trier(l.numeros || []);
-    regl = (script && j.peaReglages) || l.regl || {};
-    if (script) {
-      const envoi = [];
-      if (l.aEnvoyer && (l.ops || []).length) { ops = unir(ops, l.ops); envoi.push(() => gasPost({ action: 'upload_csv', tabName: 'PEA', csvData: opsVers(ops) })); }
-      if (l.aEnvoyer && (l.numeros || []).length) { const vus = new Set(numeros.map(n => n.num)); numeros = trier(numeros.concat(l.numeros.filter(n => !vus.has(n.num)))); envoi.push(() => gasPost({ action: 'upload_csv', tabName: 'Investir', csvData: numVers(numeros) })); }
-      if (l.aEnvoyer && l.regl && !j.peaReglages) { regl = l.regl; envoi.push(() => gasPost({ action: 'pea_reglages', reglages: regl })); }
-      if (l.aEnvoyer) (async () => { let ok = true; for (const f of envoi) { const r = await f(); ok = ok && r && r.status === 'ok'; } if (ok) garder({ aEnvoyer: false }); })();
-      garder({ ops, numeros, regl });
-    }
+  /* fusionne ce que le script contient avec ce que cet appareil connaît ; les opérations supprimées (non) le restent */
+  function fusionner(manual, avecRegl) {
+    const e = (manual || []).find(x => x.id === BOITE) || {};
+    non = [...new Set(non.concat(e.non || []))];
+    ops = unir(opsDe(e.ops), ops).filter(o => !non.includes(o.id));
+    if (avecRegl && e.regl) regl = e.regl;
+    if ((e.lu || '') > lu) lu = e.lu;
     cache = null;
   }
-  async function enregistrer(quoi) {
-    if (!script) { garder({ ops, numeros, regl, aEnvoyer: true }); return true; }
-    if (quoi !== 'regl') { // l'onglet est réécrit en entier : on repart de ce qu'un autre appareil a pu y ajouter
-      const j = await gasGet('read');
-      if (!j || j.status !== 'ok' || !Array.isArray(j.tabs.PEA)) return 'script injoignable';
-      if (quoi === 'ops') ops = unir(ops, opsDe(j.tabs.PEA));
-      else { const vus = new Set(numeros.map(n => n.num)); numeros = trier(numeros.concat(numDe(j.tabs.Investir || []).filter(n => !vus.has(n.num)))); }
-      cache = null;
+
+  /* ---------- chargement ; appelé par loadSheets avec la réponse du script, ou null sans clé ---------- */
+  async function charger(j) {
+    const l = local();
+    avecCle = !!(j && Array.isArray(j.manual));
+    ops = l.ops || []; regl = l.regl || {}; non = l.non || []; lu = l.lu || ''; numeros = trier(l.numeros || []); cache = null;
+    if (!avecCle) return;
+    fusionner(j.manual, !l.aEnvoyer);
+    garder({ ops, regl, non, lu });
+    const e = j.manual.find(x => x.id === BOITEI), a = (j.manual.find(x => x.id === BOITE) || {}).ops || [];
+    if (e && !numeros.some(n => n.num === e.num)) {
+      try { numeros = trier(numeros.concat(await depresser(e.z))); cache = null; garder({ numeros }); maj(); } catch (x) { console.warn(x); }
     }
-    const r = quoi === 'ops' ? await gasPost({ action: 'upload_csv', tabName: 'PEA', csvData: opsVers(ops) })
-      : quoi === 'numeros' ? await gasPost({ action: 'upload_csv', tabName: 'Investir', csvData: numVers(numeros) })
-      : await gasPost({ action: 'pea_reglages', reglages: regl });
-    if (r && r.status === 'ok') { garder({ ops, numeros, regl }); return true; }
+    if (l.aEnvoyer || ops.length > a.length) { const r = await enregistrer(); if (r !== true) console.warn('PEA non envoyé : ' + r); }
+  }
+  async function enregistrer() {
+    garder({ ops, numeros, regl, non, lu, aEnvoyer: true });
+    if (!avecCle) return true;
+    await univP;
+    const j = await gasGet('read'); // un autre appareil ou Parqet a pu ajouter des opérations entre-temps
+    if (!j || j.status !== 'ok' || !Array.isArray(j.manual)) return 'script injoignable';
+    fusionner(j.manual, false);
+    const reste = j.manual.filter(e => !speciale(e)), base = reste.concat(ligne(BOITE, { ops: opsVers(ops), regl, non: non.slice(-60), lu }));
+    let liste = base;
+    const inv = j.manual.find(e => e.id === BOITEI);
+    if (numeros[0] && (!inv || numeros[0].date >= inv.jour)) {
+      try { liste = base.concat(ligne(BOITEI, { num: numeros[0].num, jour: numeros[0].date, z: await presser(numeros[0]) })); } catch (x) { console.warn(x); if (inv) liste = base.concat(inv); }
+    } else if (inv) liste = base.concat(inv);
+    // les opérations passent avant le journal, qui reste alors sur cet appareil
+    if (JSON.stringify(liste).length > MAX) liste = base;
+    const r = await gasPost({ action: 'manual_save', list: liste });
+    if (r && r.status === 'ok') { garder({ ops, numeros, regl, non, lu, aEnvoyer: false }); return true; }
     return (r && r.message) || 'script injoignable';
   }
 
@@ -85,20 +104,20 @@
   /* ---------- calcul ---------- */
   function etat() {
     if (cache && cache.j === auj()) return cache;
-    const tous = ops.concat(manuels), P = R.positions(tous), cours = {};
+    const tous = ops, P = R.positions(tous), cours = {};
     P.tous.forEach(x => {
       const c = cotes[x.isin], ref = x.dernier && x.dernier.prix;
       // cotation refusée si elle s'écarte trop du dernier prix payé (mauvais symbole, division du titre)
       if (c && c.price > 0 && (!ref || Math.abs(c.price / ref - 1) < 0.4 || R.jours(x.dernier.date, c.date) > 365)) cours[x.isin] = { prix: c.price, date: c.date, src: 'cours' };
     });
-    const D = R.decider({ numeros, ops: tous, manuels: cours, reglages: Object.assign({}, regl, { capital: P.versements }), auj: auj() });
+    const D = R.decider({ numeros, ops: tous, manuels: cours, reglages: Object.assign({}, regl, { capital: Math.max(P.versements, -P.flux) }), auj: auj() });
     D.lignes.forEach(x => { x.nom = nomDe(x.isin, x.nom); x.tk = tkDe(x.isin); x.q = cours[x.isin] ? cotes[x.isin] : null; });
     D.actions.forEach(a => { if (a.isin && a.type !== 'CHOISIR') a.nom = nomDe(a.isin, a.nom); });
     // sans versement saisi, les espèces sont inconnues : on ne compte que les titres
     const especes = P.versements > 0 ? Math.max(0, D.especes) : 0;
     return cache = { j: auj(), D, P, tous, especes, titres: D.lignes.reduce((s, x) => s + x.val, 0), total: D.lignes.reduce((s, x) => s + x.val, 0) + especes, decouvert: P.versements > 0 && D.especes < -1 ? -D.especes : 0 };
   }
-  const actif = () => ops.length + manuels.length > 0;
+  const actif = () => ops.length > 0;
 
   function items() {
     if (!actif()) return [];
@@ -111,8 +130,8 @@
     if (E.especes > 0.01) out.push({ sym: 'Espèces', qty: E.especes, usd: E.especes * eurUsd, eur: E.especes, priceEUR: 1, pruEUR: 0, ch24: 0, ch7d: 0, ch30d: 0, ch1y: 0, live: false, date: '', img: '', name: 'Non investies (PEA)', type: 'etf', src: 'PEA', pea: true, spark: [] });
     return out;
   }
-  // argent versé ; à défaut de versement saisi, ce qui a été dépensé en achats, net des ventes
-  const investi = () => { if (!actif()) return 0; const P = etat().P; return P.versements > 0 ? P.versements : Math.max(0, -P.flux + P.dividendes); };
+  // argent versé ; si les versements connus ne couvrent pas les achats, ce qui a été dépensé, net des ventes
+  const investi = () => { if (!actif()) return 0; const P = etat().P; return Math.max(P.versements, 0, -P.flux + (P.versements > 0 ? 0 : P.dividendes)); };
 
   /* ---------- page PEA ---------- */
   const badge = { VENDRE: 'sell', 'ALLÉGER': 'sell', ACHETER: 'buy', GARDER: 'keep', 'VÉRIFIER': 'warn', CHOISIR: 'warn' };
@@ -126,7 +145,7 @@
     const eur = v => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
     const cout = D.lignes.reduce((s, x) => s + x.cout, 0), g = cout > 0 ? (E.titres / cout - 1) * 100 : 0;
     $('peTotal').innerHTML = actif() ? `<span style="font-size:1.3rem;font-weight:700">${eur(E.total)}</span>${cout > 0 ? ` <span class="${chClass(g)}" style="font-size:.85rem">${chText(g)} sur les titres depuis l'achat</span>` : ''}` : '';
-    $('peEtat').innerHTML = script ? '' : `<div class="imp-warn">${window.dataMode === 'key' ? 'Le script Google n\'est pas encore à jour : ton PEA n\'est gardé que sur cet appareil. Une fois le script mis à jour, il sera envoyé dans ta feuille privée.' : 'Sans clé d\'accès, ton PEA n\'est gardé que sur cet appareil.'}</div>`;
+    $('peEtat').innerHTML = avecCle ? '' : '<div class="imp-warn">Sans clé d\'accès, ton PEA n\'est gardé que sur cet appareil.</div>';
     const ch = v => v == null ? '<td class="muted">—</td>' : `<td class="${chClass(v)}">${chText(v)}</td>`;
     const L = items().sort((a, b) => b.eur - a.eur);
     $('peBody').innerHTML = L.length ? L.map(i => {
@@ -144,6 +163,9 @@
     $('peActions').innerHTML = aFaireIci.map(a => `<li class="pe-a"><span class="hm-badge ${badge[a.type]}">${mot[a.type]}</span><div><b>${esc(a.nom)}</b>${combien(a) ? `<span class="pe-q">${combien(a)}</span>` : ''}<small>${esc(a.journal)}</small><small>${esc(a.regle)}${a.max ? ` Ne pas payer plus de ${eur(a.max)}.` : ''}</small>
       ${a.type === 'CHOISIR' && E.P.versements > 0 ? `<div class="pe-parts">${[40, 60, 80].map(p => `<button type="button" class="hm-link" onclick="PEA.part(${p})">${p} %</button>`).join('')}</div>` : ''}</div></li>`).join('')
       + (D.perime && n ? '<li class="pe-a"><span class="hm-badge warn">Journal</span><div><b>Aucun achat d\'action proposé</b><small>Le dernier numéro importé a plus de 10 jours. Importe celui de la semaine.</small></div></li>' : '');
+    $('peOpsN').textContent = `Opérations (${ops.length})`;
+    $('peOps').innerHTML = ops.slice().sort((a, b) => a.date < b.date ? 1 : -1).map(o => `<li><span><b>${TYPES[o.type]}${o.type === 'versement' ? '' : ' ' + esc(nomDe(o.isin, o.nom))}</b> · ${o.qte ? `${fq(o.qte)} à ${eur(o.prix)}` : eur(o.prix)}<small>${R.dfr(o.date)} · ${{ pq: 'lue dans Parqet', tr: 'importée', m: 'saisie à la main' }[source(o)] || ''}</small></span><button type="button" class="mo-del" onclick="PEA.supprimer('${esc(o.id)}',this)">Supprimer</button></li>`).join('') || '<li class="muted">Aucune opération.</li>';
+    $('peLu').textContent = lu ? `Parqet lu le ${new Date(lu).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Une opération supprimée ici ne revient pas.` : '';
     const rk = R.risques(D), ko = rk.filter(r => r.etat === 'alerte').length;
     $('peRisques').innerHTML = `<div class="rk"><div class="rk-head"><div class="rk-score ${ko ? 'ko' : 'ok'}"><b>${rk.filter(r => r.etat === 'ok').length}/${rk.length}</b><span>règles respectées</span></div><button type="button" class="hm-link" onclick="PEA.reglages()">Modifier</button></div>
       <ul class="rk-list">${rk.map(r => `<li class="${r.etat === 'ok' ? 'ok' : 'ko'}"><i aria-hidden="true">${r.etat === 'ok' ? '✓' : '!'}</i><div><b>${esc(r.nom)}</b><small>${esc(r.txt)}</small></div></li>`).join('')}</ul></div>`;
@@ -174,7 +196,7 @@
   /* ---------- réglages ---------- */
   async function sauverRegl(o) {
     const avant = regl; regl = Object.assign({}, regl, o); cache = null;
-    const r = await enregistrer('regl');
+    const r = await enregistrer();
     if (r !== true) { regl = avant; cache = null; }
     maj(); return r;
   }
@@ -216,12 +238,12 @@
       if (n.lignes.length < 60) throw { fr: `Seulement ${n.lignes.length} conseils lus dans le n° ${n.num} : la mise en page a sans doute changé. Rien n'a été enregistré.` };
       await univP;
       const loin = n.lignes.filter(l => l.ctl && Math.abs(l.ctl / l.cours - 1) > .01).length;
-      n.lignes = n.lignes.map(l => { const o = {}; CLEI.slice(2).forEach(k => { o[k] = l[k] == null ? null : l[k]; }); if (/^T:/.test(o.isin) && parTicker[o.isin.slice(2)]) o.isin = parTicker[o.isin.slice(2)]; return o; });
+      n.lignes = n.lignes.map(l => { const o = {}; CLEI.forEach(k => { o[k] = l[k] == null ? null : l[k]; }); if (/^T:/.test(o.isin) && parTicker[o.isin.slice(2)]) o.isin = parTicker[o.isin.slice(2)]; return o; });
       const avant = numeros;
       if (avant.length >= GARDES && n.date < avant[avant.length - 1].date) throw { fr: `Le n° ${n.num} est plus ancien que les ${GARDES} numéros déjà gardés. Rien n'a été modifié.` };
       numeros = trier(avant.filter(x => x.num !== n.num).concat({ num: n.num, date: n.date, lignes: n.lignes, quotes: n.quotes })); cache = null;
       dire('Enregistrement…');
-      const r = await enregistrer('numeros');
+      const r = await enregistrer();
       if (r !== true) { numeros = avant; cache = null; throw { fr: 'Non enregistré : ' + r + '.' }; }
       maj();
       dire(`N° ${n.num} enregistré : ${n.lignes.length} conseils lus.${loin ? ` ${loin} cours à vérifier, ils ne collent pas à la variation affichée.` : ''}`, 'var(--green)');
@@ -235,26 +257,43 @@
     await univP;
     let r; try { r = R.lireCSV(await f.text()); } catch (e) { r = { erreur: 'fichier illisible' }; }
     if (r.erreur) return dire('Import impossible. ' + r.erreur, 'var(--red)');
-    const pea = o => /pea/i.test(o.compte), distingue = r.ops.some(pea);
-    const vus = new Set(ops.map(o => o.id)), neuf = r.ops.filter(o => (!distingue || pea(o)) && !vus.has(o.id) && vus.add(o.id)).sort((a, b) => a.date < b.date ? 1 : -1);
-    if (!neuf.length) return dire(r.ops.length ? 'Rien de nouveau : toutes les opérations du PEA sont déjà enregistrées.' : 'Aucune opération reconnue dans ce fichier.');
-    attente = neuf;
+    if (!r.ops.length) return dire('Aucune opération reconnue dans ce fichier.');
+    proposer(r.ops, el);
+  }
+  // retire ce qui est déjà noté : même identifiant, ou même titre, même sens, même quantité à 3 jours près (autre source)
+  const source = o => o.id.split('-')[0]; // tr : CSV, pq : Parqet, m : saisie
+  function nouvelles(l) {
+    const ids = new Set(ops.map(o => o.id)), pris = new Set(), v = o => o.qte || o.prix;
+    l.forEach(o => { if (ids.has(o.id)) pris.add(o.id); });
+    return l.filter(o => {
+      if (ids.has(o.id)) return false;
+      ids.add(o.id);
+      const j = ops.find(x => !pris.has(x.id) && source(x) !== source(o) && x.isin === o.isin && x.type === o.type && Math.abs(R.jours(x.date, o.date)) <= 3 && Math.abs(v(x) / v(o) - 1) < .01);
+      if (j) pris.add(j.id);
+      return !j;
+    });
+  }
+  function proposer(liste, el) {
+    const pea = o => /\bpea\b/i.test(o.compte), distingue = liste.some(pea);
+    const neuf = nouvelles(liste.filter(o => !distingue || pea(o))).sort((a, b) => a.date < b.date ? 1 : -1);
     el.style.color = '';
-    el.innerHTML = `<div class="imp-prev"><div class="imp-span">${neuf.length} opération${neuf.length > 1 ? 's' : ''} nouvelle${neuf.length > 1 ? 's' : ''}. ${distingue ? 'Celles du PEA sont cochées.' : 'Ce fichier ne dit pas lesquelles viennent du PEA : coche seulement celles du PEA.'}</div>
+    if (!neuf.length) { el.textContent = 'Rien de nouveau : tout est déjà enregistré.'; return; }
+    attente = { neuf, el };
+    el.innerHTML = `<div class="imp-prev"><div class="imp-span">${neuf.length} opération${neuf.length > 1 ? 's' : ''} nouvelle${neuf.length > 1 ? 's' : ''}. ${distingue ? 'Celles du PEA sont cochées.' : 'Rien n\'indique lesquelles viennent du PEA : coche seulement celles du PEA.'}</div>
       <ul class="pe-csv">${neuf.map((o, i) => `<li><label><input type="checkbox" value="${i}" ${pea(o) ? 'checked' : ''}><span><b>${TYPES[o.type]} ${esc(o.type === 'versement' ? '' : nomDe(o.isin, o.nom))}</b><small>${R.dfr(o.date)} · ${o.qte ? `${fq(o.qte)} à ${R.eur(o.prix)}` : R.eur(o.prix)}${o.compte ? ' · ' + esc(o.compte) : ''}</small></span></label></li>`).join('')}</ul>
       <div class="imp-btns"><button type="button" class="uz-btn" onclick="PEA.csvOk()">Ajouter au PEA</button><button type="button" class="imp-cancel" onclick="PEA.csvNon()">Annuler</button></div></div>`;
   }
   async function csvOk() {
-    const el = $('sPEA'), choix = [...el.querySelectorAll('input:checked')].map(i => attente[+i.value]);
+    const { neuf, el } = attente, choix = [...el.querySelectorAll('input:checked')].map(i => neuf[+i.value]);
     if (!choix.length) return;
-    const avant = ops; ops = ops.concat(choix.map(({ compte, ...o }) => o)); cache = null;
+    const avant = ops; ops = ops.concat(choix.map(({ compte, ...o }) => o)); non = non.filter(i => !choix.some(o => o.id === i)); cache = null;
     el.textContent = 'Envoi…';
-    const r = await enregistrer('ops');
+    const r = await enregistrer();
     if (r !== true) { ops = avant; cache = null; el.style.color = 'var(--red)'; el.textContent = 'Rien n\'a été enregistré : ' + r + '.'; return; }
     attente = null; el.style.color = 'var(--green)'; el.textContent = `${choix.length} opération${choix.length > 1 ? 's' : ''} ajoutée${choix.length > 1 ? 's' : ''} au PEA.`;
     if (window.recomputeManual) await window.recomputeManual(); else maj();
   }
-  function csvNon() { attente = null; $('sPEA').textContent = 'Annulé : rien n\'a été modifié.'; }
+  function csvNon() { if (attente) attente.el.textContent = 'Annulé : rien n\'a été modifié.'; attente = null; }
 
   /* ---------- saisie à la main (manual.js) ---------- */
   // texte saisi (code, ISIN ou nom) → ISIN, ou null
@@ -268,20 +307,33 @@
     return null;
   }
   const SENS = { buy: 'achat', sell: 'vente', dep: 'versement', div: 'dividende' };
-  function saisies(list) {
-    manuels = list.map(e => { const type = SENS[e.side], somme = e.side === 'dep' || e.side === 'div';
-      return { id: 'm-' + e.id, date: new Date(e.date).toLocaleDateString('sv-SE'), type, isin: type === 'versement' ? '' : e.sym, nom: type === 'versement' ? 'Versement' : nomDe(e.sym), qte: somme ? 0 : +e.qty, prix: somme ? +e.qty : +e.price, frais: +e.fee || 0, _manual: e.id }; });
+  // e : saisie de la fenêtre « ＋ Opération » ; renvoie true ou un message
+  async function ajouter(e) {
+    const type = SENS[e.side], somme = e.side === 'dep' || e.side === 'div', avant = ops;
+    ops = ops.concat({ id: 'm-' + e.id, date: new Date(e.date).toLocaleDateString('sv-SE'), type, isin: type === 'versement' ? '' : e.sym, nom: type === 'versement' ? 'Versement' : nomDe(e.sym), qte: somme ? 0 : +e.qty, prix: somme ? +e.qty : +e.price, frais: +e.fee || 0 });
     cache = null;
+    const r = await enregistrer();
+    if (r !== true) { ops = avant; cache = null; garder({ ops, aEnvoyer: false }); }
+    return r;
   }
-  const reelles = () => ops.map(o => ({ sym: o.type === 'versement' ? 'EUR' : o.isin, side: Object.keys(SENS).find(k => SENS[k] === o.type), qty: o.qte || o.prix, t: Date.parse(o.date) }));
-  const detenu = isin => { const x = R.positions(ops.concat(manuels)).tous.find(x => x.isin === isin); return x ? x.qte : 0; };
+  async function supprimer(id, b) {
+    if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Confirmer'; return; }
+    b.disabled = true;
+    const avant = [ops, non];
+    ops = ops.filter(o => o.id !== id); non = non.concat(id); cache = null;
+    const r = await enregistrer();
+    if (r !== true) { [ops, non] = avant; cache = null; garder({ ops, non, aEnvoyer: false }); b.disabled = false; b.textContent = 'Non enregistré, réessayer'; return; }
+    if (window.recomputeManual) await window.recomputeManual();
+    maj();
+  }
+  const detenu = isin => { const x = R.positions(ops).tous.find(x => x.isin === isin); return x ? x.qte : 0; };
   const prix = isin => { if (cotes[isin]) return cotes[isin].price; const l = numeros[0] && numeros[0].lignes.find(l => l.isin === isin); return l ? l.cours : 0; };
 
   function maj() { try { renderH(); renderSum(); } catch (e) { console.warn(e); } rendre(); }
 
-  window.PEA = { charger, chargerCotes, items, investi, rendre, chercher, aFaire, reglages, part: p => sauverRegl({ part: p }), investir, csv, csvOk, csvNon, trouver, saisies, reelles, detenu, prix,
-    options: () => Object.values(univ).map(v => v[1]), nom: nomDe, code: tkDe, pretScript: () => script,
-    operations: () => ops.concat(manuels).map(o => Object.assign({}, o, { nom: o.type === 'versement' ? o.nom : nomDe(o.isin, o.nom), code: o.type === 'versement' ? 'EUR' : tkDe(o.isin) })) };
+  window.PEA = { charger, chargerCotes, items, investi, rendre, chercher, aFaire, reglages, part: p => sauverRegl({ part: p }), investir, csv, csvOk, csvNon, trouver, ajouter, supprimer, speciale, detenu, prix,
+    options: () => Object.values(univ).map(v => v[1]), nom: nomDe, code: tkDe,
+    operations: () => ops.map(o => Object.assign({}, o, { nom: o.type === 'versement' ? o.nom : nomDe(o.isin, o.nom), code: o.type === 'versement' ? 'EUR' : tkDe(o.isin) })) };
   const prev = window.go;
   window.go = function (p) { prev(p); if (p === 'pea') rendre(); };
 })();

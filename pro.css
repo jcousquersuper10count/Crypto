@@ -357,3 +357,5 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,s
 .main{min-width:0;}
 @media(max-width:600px){.page-head{flex-wrap:wrap;gap:.3rem .8rem;}.htable .mono{white-space:nowrap;} #p-pea .htable .asset-cell{min-width:11rem;}}
 @media(max-width:600px){.imp-key{grid-template-columns:minmax(0,1fr);flex-wrap:wrap;} .imp-key>*{min-width:0;}}
+.pe-ops{margin:1rem 0 1.4rem;} .pe-ops summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;}
+.pe-opl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.7rem;align-items:center;} .pe-opl small{display:block;color:var(--fg2);}
