@@ -4,7 +4,7 @@
      4 sections fréquentes + « Plus » qui ouvre la liste complète. Les onglets naviguent, ils n'agissent pas. */
 (function () {
   const TABS = [['home', 'Aujourd\'hui'], ['holdings', 'Portefeuille'], ['radar', 'Radar'], ['signals', 'Signaux']];
-  const DESK = TABS.concat([['agent', 'Agent']]);
+  const DESK = TABS.concat([['agent', 'Agent'], ['robot', 'Robot']]);
   const iconOf = p => { const a = document.querySelector(`.sidebar .sb-link[data-page="${p}"] .sb-i`); return a ? a.innerHTML : ''; };
   const labelOf = p => { const a = document.querySelector(`.sidebar .sb-link[data-page="${p}"] span`); return a ? a.textContent.trim() : p; };
 

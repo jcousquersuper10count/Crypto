@@ -285,6 +285,14 @@ Compter environ une heure sur processeur. Il faut cloner Kronos dans `kronos/Kro
 - Avec la clé, VAULT envoie au script Google un instantané (positions, règles, état ; action `snapshot_save`, lu par `action=snapshot`).
 - `kronos/alerts.py`, après l'agent dans la tâche du matin : résumé quotidien sur Telegram (tendances, règles, comité IA, trading fictif) et nouveautés en tête (changement de tendance, règle nouvellement dépassée, stratégie proche de l'arrêt, nouveaux ordres IA). Secrets : `TELEGRAM_BOT_TOKEN`, facultatifs `TELEGRAM_CHAT_ID`, `VAULT_KEY`. État : `data/alerts_state.json`.
 
+### Robot fictif (24 décembre)
+- `kronos/robot.py`, toutes les 4 heures (`.github/workflows/robot.yml`) : deux robots de 1 000 € fictifs, prix d'achat et de vente de l'API publique Neverless, journal et état dans `data/robot.json` (jamais recalculés). Aucune clé, aucun ordre réel.
+- *Tendance* : parmi les 10 plus grosses cryptos, celles au-dessus de leur moyenne 50 jours, 10 % chacune. *Élan* : règle C du radar. Révision hebdomadaire (clôture du lundi), vente à −20 % depuis le plus haut. Repères : Bitcoin et WPEA.
+- `kronos/robot_test.py` : même code rejoué sur les archives publiques Binance (`data.binance.vision`, cryptos disparues comprises, univers de chaque date), résultat dans `data/robot_test.json`. À relancer à la main.
+- **Résultat (mars 2021 à novembre 2026) :** tendance −5 % (recul −70 %), élan −93 % (recul −98 %), Bitcoin +20 % (recul −77 %). Sur 64 essais de 6 mois : 27 gagnants pour la tendance, 13 pour l'élan, 35 pour le Bitcoin.
+- **Conséquence pour le radar :** ses +50 % sur 2 ans ne se retrouvent pas avec un univers complet ; un avertissement a été ajouté dans l'onglet Radar. Les « Ordres du jour · Neverless » de l'accueil suivent encore cette règle.
+- Tests : `python kronos/test_robot.py` (lancés avant chaque passage).
+
 ### Agent (20 novembre)
 - Profil fixé avec Julien : capital = solde Neverless (673 €), arrêt à −20 %, comptant sans levier, Neverless sans frais. Objectif ×20 en un mois non retenu.
 - `kronos/paper.py` (chaque matin) : 4 stratégies fixées à l'avance sur BTC, ETH, SOL, CETUS, PLUME (garder, tendance 50 jours, tendance + volatilité, élan 2 meilleures), décision à la clôture et exécution le lendemain, écart 0,1 %, seuil d'ordre 3 %. Test sur l'historique et trading fictif depuis le 19 novembre 2026, ordres du jour en euros.

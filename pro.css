@@ -359,3 +359,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,s
 @media(max-width:600px){.imp-key{grid-template-columns:minmax(0,1fr);flex-wrap:wrap;} .imp-key>*{min-width:0;}}
 .pe-ops{margin:1rem 0 1.4rem;} .pe-ops summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;}
 .pe-opl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.7rem;align-items:center;} .pe-opl small{display:block;color:var(--fg2);}
+
+/* Robot fictif */
+html[data-theme="dark"][data-page="robot"]{--h:186;}
+.rb-pos td:not(:first-child),.rb-pos th:not(:first-child),.rb-j td:nth-child(4),.rb-j td:nth-child(5),.rb-j th:nth-child(4),.rb-j th:nth-child(5){text-align:right;}
+#rbRoot .ag-cards{margin-bottom:1rem;}
