@@ -12,7 +12,7 @@
  * c'est la clé qui protège les données.
  */
 
-const TABS = ['Neverless', 'Revolut_Crypto', 'Revolut_Robo'];
+const TABS = ['Neverless', 'Revolut_Crypto', 'Revolut_Robo', 'PEA', 'Investir'];  // PEA : opérations ; Investir : conseils des derniers numéros
 const HIST_SHEET = 'Historique_valeur';
 const BACKUP_PREFIX = '_svg_';
 const KEEP_BACKUPS = 5;           // sauvegardes conservées par onglet
@@ -77,7 +77,7 @@ function doGet(e) {
     TABS.forEach(t => { const sh = ss.getSheetByName(t); tabs[t] = sh && sh.getLastRow() > 0 ? sh.getDataRange().getDisplayValues() : []; });
     const bk = {};
     TABS.forEach(t => { bk[t] = backups_(t); });
-    return out_({ status: 'ok', tabs: tabs, backups: bk, manual: manualList_() });
+    return out_({ status: 'ok', tabs: tabs, backups: bk, manual: manualList_(), peaReglages: peaReglages_() });
   }
   if (p.action === 'history') {
     const sh = histSheet_();
@@ -103,6 +103,7 @@ function doPost(e) {
     if (b.action === 'restore_backup') return out_(restore_(b.tabName, b.backup));
     if (b.action === 'log_value') return out_(logValue_(b));
     if (b.action === 'manual_save') return out_(manualSave_(b.list));
+    if (b.action === 'pea_reglages') return out_(peaReglagesSave_(b.reglages));
     if (b.action === 'snapshot_save') return out_(snapshotSave_(b.snap));
     return out_({ status: 'error', message: 'action inconnue' });
   } finally {
@@ -166,13 +167,27 @@ function manualList_() {
 
 function manualSave_(list) {
   if (!Array.isArray(list) || list.length > 300) return { status: 'error', message: 'liste invalide' };
-  const ok = list.every(e => e && typeof e.id === 'string' && /^(Neverless|Revolut_Crypto|Revolut_Robo)$/.test(e.acct)
-    && (e.side === 'buy' || e.side === 'sell') && /^[A-Z0-9.]{1,15}$/.test(e.sym) && +e.qty > 0 && +e.price >= 0 && !isNaN(Date.parse(e.date)));
+  const ok = list.every(e => e && typeof e.id === 'string' && /^(Neverless|Revolut_Crypto|Revolut_Robo|PEA)$/.test(e.acct)
+    && (e.side === 'buy' || e.side === 'sell' || (e.acct === 'PEA' && (e.side === 'dep' || e.side === 'div'))) && /^[A-Z0-9.]{1,15}$/.test(e.sym) && +e.qty > 0 && +e.price >= 0 && !isNaN(Date.parse(e.date)));
   if (!ok) return { status: 'error', message: 'opération invalide' };
   const txt = JSON.stringify(list);
   if (txt.length > 8500) return { status: 'error', message: 'trop d\'opérations en attente : importe tes relevés' };
   PropertiesService.getScriptProperties().setProperty('VAULT_MANUAL', txt);
   return { status: 'ok', n: list.length };
+}
+
+/* ---------- réglages du PEA (nombres seulement), partagés entre les appareils ---------- */
+
+function peaReglages_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('VAULT_PEA') || 'null'); } catch (x) { return null; }
+}
+
+function peaReglagesSave_(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return { status: 'error', message: 'réglages invalides' };
+  const o = {};
+  ['part', 'poche', 'ligne', 'lignes', 'potentiel', 'perte'].forEach(k => { if (typeof r[k] === 'number' && isFinite(r[k]) && r[k] >= 0) o[k] = r[k]; });
+  PropertiesService.getScriptProperties().setProperty('VAULT_PEA', JSON.stringify(o));
+  return { status: 'ok' };
 }
 
 /* ---------- instantané du portefeuille (pour les alertes du matin) ---------- */
