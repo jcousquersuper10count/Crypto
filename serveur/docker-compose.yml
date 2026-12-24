@@ -1,0 +1,12 @@
+# Depuis ce dossier : docker compose up -d --build
+services:
+  vault:
+    build: { context: .., dockerfile: serveur/Dockerfile }
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]   # visible de cette machine seulement : l'accès https passe devant (voir LISEZMOI.md)
+    environment:
+      ADRESSE: ${ADRESSE:-}
+      PARQET_CLIENT_ID: ${PARQET_CLIENT_ID:-}
+    volumes: ["donnees:/donnees"]
+volumes:
+  donnees:

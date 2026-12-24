@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vault</title>
+<link rel="manifest" href="manifeste.webmanifest"><link rel="apple-touch-icon" href="icone.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0c0b18">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px;background:radial-gradient(80% 60% at 85% -10%,#2b1f5a,transparent 70%),#0c0b18;color:#edecf6;font:16px/1.5 system-ui,-apple-system,sans-serif}
+form{width:min(380px,100%);display:grid;gap:14px;background:#161327;border:1px solid #2c2844;border-radius:22px;padding:28px}
+h1{margin:0;font-size:1.5rem}p{margin:0;color:#b1adc6;font-size:.93rem}label{display:grid;gap:6px;font-size:.85rem;color:#b1adc6}
+input{font:inherit;color:#edecf6;background:#0e0c1b;border:1px solid #3a3557;border-radius:12px;padding:12px}input:focus{outline:2px solid #a894ff;border-color:transparent}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:13px;background:linear-gradient(95deg,#a894ff,#4ce8c8);color:#0c0b18;cursor:pointer}button:disabled{opacity:.6}
+#e{color:#ff9aa8;min-height:1.4em}[hidden]{display:none}
+</style></head>
+<body data-etat=""><form><h1>Vault</h1><p id="t"></p>
+<label id="lc" hidden>Code d'installation<input name="code" autocomplete="off" autocapitalize="off"></label>
+<input name="username" value="vault" autocomplete="username" hidden>
+<label>Mot de passe<input name="mdp" type="password" required></label>
+<button>Entrer</button><p id="e" role="alert"></p></form>
+<script>
+const creer=document.body.dataset.etat==='creer',f=document.forms[0],$=i=>document.getElementById(i);
+$('t').textContent=creer?"Première ouverture. Choisis ton mot de passe, 10 caractères au moins. Le code est affiché dans le journal du serveur.":'Ton portefeuille, sur ton serveur.';
+$('lc').hidden=!creer;f.mdp.autocomplete=creer?'new-password':'current-password';if(creer){f.code.required=true;f.querySelector('button').textContent='Créer'}
+f.onsubmit=async ev=>{ev.preventDefault();const b=f.querySelector('button');b.disabled=true;$('e').textContent='';
+try{const j=await(await fetch('/connexion',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mdp:f.mdp.value,code:f.code.value.trim()})})).json();if(j.status==='ok')return location.replace('/');$('e').textContent=j.message}catch(x){$('e').textContent='Le serveur ne répond pas.'}b.disabled=false};
+</script></body></html>

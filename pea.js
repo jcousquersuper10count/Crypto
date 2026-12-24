@@ -235,17 +235,42 @@
     await univP;
     let r; try { r = R.lireCSV(await f.text()); } catch (e) { r = { erreur: 'fichier illisible' }; }
     if (r.erreur) return dire('Import impossible. ' + r.erreur, 'var(--red)');
-    const pea = o => /pea/i.test(o.compte), distingue = r.ops.some(pea);
-    const vus = new Set(ops.map(o => o.id)), neuf = r.ops.filter(o => (!distingue || pea(o)) && !vus.has(o.id) && vus.add(o.id)).sort((a, b) => a.date < b.date ? 1 : -1);
-    if (!neuf.length) return dire(r.ops.length ? 'Rien de nouveau : toutes les opérations du PEA sont déjà enregistrées.' : 'Aucune opération reconnue dans ce fichier.');
-    attente = neuf;
+    if (!r.ops.length) return dire('Aucune opération reconnue dans ce fichier.');
+    proposer(r.ops, null, el);
+  }
+  // retire ce qui est déjà noté : même identifiant, ou même titre, même sens, même quantité à 3 jours près (autre source)
+  function nouvelles(l) {
+    const ids = new Set(ops.map(o => o.id)), pris = new Set(), v = o => o.qte || o.prix;
+    l.forEach(o => { if (ids.has(o.id)) pris.add(o.id); });
+    return l.filter(o => {
+      if (ids.has(o.id)) return false;
+      ids.add(o.id);
+      const j = ops.find(x => !pris.has(x.id) && x.id.slice(0, 3) !== o.id.slice(0, 3) && x.isin === o.isin && x.type === o.type && Math.abs(R.jours(x.date, o.date)) <= 3 && Math.abs(v(x) / v(o) - 1) < .01);
+      if (j) pris.add(j.id);
+      return !j;
+    });
+  }
+  /* liste à cocher ; ignores : identifiants déjà écartés (Parqet), ou null pour un fichier */
+  function proposer(liste, ignores, el) {
+    const pea = o => /\bpea\b/i.test(o.compte), distingue = liste.some(pea), non = new Set(ignores || []);
+    const neuf = nouvelles(liste.filter(o => (!distingue || pea(o)) && !non.has(o.id))).sort((a, b) => a.date < b.date ? 1 : -1);
     el.style.color = '';
-    el.innerHTML = `<div class="imp-prev"><div class="imp-span">${neuf.length} opération${neuf.length > 1 ? 's' : ''} nouvelle${neuf.length > 1 ? 's' : ''}. ${distingue ? 'Celles du PEA sont cochées.' : 'Ce fichier ne dit pas lesquelles viennent du PEA : coche seulement celles du PEA.'}</div>
+    if (!neuf.length) { el.textContent = 'Rien de nouveau : tout est déjà enregistré.'; return; }
+    attente = { neuf, el };
+    el.innerHTML = `<div class="imp-prev"><div class="imp-span">${neuf.length} opération${neuf.length > 1 ? 's' : ''} nouvelle${neuf.length > 1 ? 's' : ''}. ${distingue ? 'Celles du PEA sont cochées.' : 'Rien n\'indique lesquelles viennent du PEA : coche seulement celles du PEA.'}</div>
       <ul class="pe-csv">${neuf.map((o, i) => `<li><label><input type="checkbox" value="${i}" ${pea(o) ? 'checked' : ''}><span><b>${TYPES[o.type]} ${esc(o.type === 'versement' ? '' : nomDe(o.isin, o.nom))}</b><small>${R.dfr(o.date)} · ${o.qte ? `${fq(o.qte)} à ${R.eur(o.prix)}` : R.eur(o.prix)}${o.compte ? ' · ' + esc(o.compte) : ''}</small></span></label></li>`).join('')}</ul>
-      <div class="imp-btns"><button type="button" class="uz-btn" onclick="PEA.csvOk()">Ajouter au PEA</button><button type="button" class="imp-cancel" onclick="PEA.csvNon()">Annuler</button></div></div>`;
+      <div class="imp-btns"><button type="button" class="uz-btn" onclick="PEA.csvOk()">Ajouter au PEA</button>${ignores ? '<button type="button" class="imp-cancel" onclick="PEA.ecarter()">Écarter les non cochées</button>' : ''}<button type="button" class="imp-cancel" onclick="PEA.csvNon()">Annuler</button></div></div>`;
+  }
+  async function ecarter() {
+    const { neuf, el } = attente, ids = [...el.querySelectorAll('input:not(:checked)')].map(i => neuf[+i.value].id);
+    if (!ids.length) return;
+    const r = await gasPost({ action: 'parqet_ignorer', ids });
+    if (!r || r.status !== 'ok') { el.style.color = 'var(--red)'; el.textContent = 'Non enregistré : ' + ((r && r.message) || 'serveur injoignable') + '.'; return; }
+    el.querySelectorAll('input:not(:checked)').forEach(i => i.closest('li').remove());
+    if (!el.querySelector('input')) { attente = null; el.textContent = 'Ces opérations ne seront plus proposées.'; }
   }
   async function csvOk() {
-    const el = $('sPEA'), choix = [...el.querySelectorAll('input:checked')].map(i => attente[+i.value]);
+    const { neuf, el } = attente, choix = [...el.querySelectorAll('input:checked')].map(i => neuf[+i.value]);
     if (!choix.length) return;
     const avant = ops; ops = ops.concat(choix.map(({ compte, ...o }) => o)); cache = null;
     el.textContent = 'Envoi…';
@@ -254,7 +279,7 @@
     attente = null; el.style.color = 'var(--green)'; el.textContent = `${choix.length} opération${choix.length > 1 ? 's' : ''} ajoutée${choix.length > 1 ? 's' : ''} au PEA.`;
     if (window.recomputeManual) await window.recomputeManual(); else maj();
   }
-  function csvNon() { attente = null; $('sPEA').textContent = 'Annulé : rien n\'a été modifié.'; }
+  function csvNon() { if (attente) attente.el.textContent = 'Annulé : rien n\'a été modifié.'; attente = null; }
 
   /* ---------- saisie à la main (manual.js) ---------- */
   // texte saisi (code, ISIN ou nom) → ISIN, ou null
@@ -279,7 +304,7 @@
 
   function maj() { try { renderH(); renderSum(); } catch (e) { console.warn(e); } rendre(); }
 
-  window.PEA = { charger, chargerCotes, items, investi, rendre, chercher, aFaire, reglages, part: p => sauverRegl({ part: p }), investir, csv, csvOk, csvNon, trouver, saisies, reelles, detenu, prix,
+  window.PEA = { charger, chargerCotes, items, investi, rendre, chercher, aFaire, reglages, part: p => sauverRegl({ part: p }), investir, csv, proposer, ecarter, csvOk, csvNon, trouver, saisies, reelles, detenu, prix,
     options: () => Object.values(univ).map(v => v[1]), nom: nomDe, code: tkDe, pretScript: () => script,
     operations: () => ops.concat(manuels).map(o => Object.assign({}, o, { nom: o.type === 'versement' ? o.nom : nomDe(o.isin, o.nom), code: o.type === 'versement' ? 'EUR' : tkDe(o.isin) })) };
   const prev = window.go;

@@ -251,6 +251,10 @@ Compter environ une heure sur processeur. Il faut cloner Kronos dans `kronos/Kro
 
 ## 8. Points connus et suite possible
 
+### Serveur personnel (24 décembre)
+- `serveur/` : remplace la Google Sheet et le script Google par un programme Node sans dépendance, qui sert aussi le site. Installation, reprise des données et Parqet : `serveur/LISEZMOI.md`.
+- `serveur.js` répond aux mêmes actions que `Code.gs` ; `heberge.js`, ajouté à la page par le serveur, y envoie les demandes. Sur GitHub Pages, rien ne change.
+
 ### PEA (24 décembre)
 - **Code :** `pea.js` (données, page, imports), `pea-regles.js` (décisions et règles, fonctions pures), `pea-lecture.js` (lecture du PDF d'Investir, chargée à l'import), `vendor/pdfjs/` (PDF.js 3.11.174, licence Apache 2.0).
 - **Stockage :** onglets `PEA` (opérations) et `Investir` (conseils des 4 derniers numéros) de la feuille privée, réglages dans la propriété `VAULT_PEA` (action `pea_reglages`). Il faut la version du 24 décembre de `Code.gs`. Avec l'ancien script, tout reste dans le navigateur puis part dans la feuille dès que le script est à jour.
