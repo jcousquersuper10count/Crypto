@@ -4,11 +4,12 @@
 > Site : https://jcousquersuper10count.github.io/Crypto/
 > Dépôt : `jcousquersuper10count/Crypto` (GitHub Pages, branche `main`)
 
-VAULT est un tableau de bord personnel, protégé par mot de passe. Il regroupe trois comptes :
+VAULT est un tableau de bord personnel, protégé par mot de passe. Il regroupe quatre comptes :
 
 - **Neverless** (crypto) ;
 - **Revolut Crypto** ;
-- **Revolut Robo-Advisor** (ETF).
+- **Revolut Robo-Advisor** (ETF) ;
+- **PEA** (Trade Republic : ETF Monde et actions).
 
 Il calcule chaque matin un signal d'achat ou de vente pour les cryptos suivies, et sa page d'accueil dit en une phrase quoi faire aujourd'hui.
 
@@ -41,11 +42,11 @@ GitHub Actions (chaque matin) ──► data/*.json ──► GitHub Pages ─�
 | Page | Rôle |
 |---|---|
 | **Aujourd'hui** (accueil) | Décision du jour, valeur totale, variation depuis hier, courbe sur 7 jours, gain ou perte, montant investi, répartition crypto / ETF / espèces, plus grosses positions, points à surveiller |
-| **Portefeuille** | Toutes les positions, avec des onglets *Tout · Neverless · Revolut Crypto · Revolut Robo* : quantité, prix, valeur, prix de revient, gain en %, variations, courbe, part du total |
+| **Portefeuille** | Toutes les positions, avec des onglets *Tout · Neverless · Revolut Crypto · Revolut Robo · PEA* : quantité, prix, valeur, prix de revient, gain en %, variations, courbe, part du total |
 | **Signaux** | Pour BTC, PLUME, ATOM et CETUS : signal de tendance, prix de bascule, bilan historique de la règle, prévisions Kronos sur 8 horizons, courbe avec tes achats et ventes |
 | **Performance** | Gain latent, gain réalisé, revenus passifs, frais, gain par position, comparaison avec le Bitcoin |
 | **Historique** | Liste des transactions |
-| **Importer** | Envoi des relevés CSV des trois comptes |
+| **Importer** | Envoi des relevés CSV des quatre comptes |
 
 ### Sous « Plus »
 
@@ -250,6 +251,18 @@ Compter environ une heure sur processeur. Il faut cloner Kronos dans `kronos/Kro
 
 ## 8. Points connus et suite possible
 
+### PEA (24 décembre)
+- **Code :** `pea.js` (données, page, imports), `pea-regles.js` (décisions et règles, fonctions pures), `pea-lecture.js` (lecture du PDF d'Investir, chargée à l'import), `vendor/pdfjs/` (PDF.js 3.11.174, licence Apache 2.0).
+- **Stockage :** avec les opérations en attente (`VAULT_MANUAL`, propriétés du script Google), dans deux lignes spéciales : `vault-pea` (opérations, réglages, opérations supprimées, date de lecture de Parqet) et `vault-investir` (dernier numéro d'Investir, compressé). Le script Google n'a pas été modifié : ces lignes empruntent le compte `Revolut_Robo` à 0 €. Limite : 8 500 caractères en tout, soit environ 45 opérations avec le journal et 100 sans ; au-delà, le journal reste sur l'appareil.
+- **Parqet, sans saisie :** Claude lit les opérations dans Parqet, `pont/envoyer.py` garde celles du PEA, les chiffre et lance la tâche GitHub *PEA* (`.github/workflows/pea.yml`). Celle-ci les déchiffre avec une clé tirée du secret `VAULT_KEY` et les ajoute à la liste privée. Rien n'est écrit dans ce dépôt public, et le journal de la tâche ne contient aucune donnée. Parqet ne distingue pas toujours le PEA : les cas douteux sont listés et ne sont pas envoyés. Une opération supprimée dans VAULT ne revient pas.
+- **Dépôt public :** ni opérations, ni montants, ni contenu du journal ici. `data/pea_univers.json` est une liste large et générique (ISIN, code, nom, symbole Yahoo) : ne jamais la réduire aux titres détenus.
+- **Saisie :** « ＋ Opération », compte PEA : achat, vente, versement, dividende. Le titre se saisit par nom, code ou ISIN. Le CSV de Trade Republic ajoute les opérations nouvelles sans effacer les anciennes ; s'il indique le type de compte, seules celles du PEA sont proposées.
+- **Cours :** `kronos/fetch_etf.py` écrit `data/pea.json` chaque matin (clôture, Yahoo). À défaut : cours du dernier numéro d'Investir, puis dernier prix payé.
+- **Espèces :** versements − achats + ventes + dividendes − frais. Sans versement saisi, seuls les titres comptent.
+- **Règles :** part d'actions cible, budget et nombre d'actions en direct, potentiel minimal, perte, journal de moins de 10 jours. La règle « poids max par ETF » de l'accueil ne vise pas le PEA, dont l'ETF Monde est le socle.
+- **Fiscal :** les ventes du PEA ne sont pas comptées dans la page Fiscal. **Performance :** cette page ne détaille que les cryptos ; le gain du PEA est sur sa page.
+- **Non géré :** divisions d'actions, Parqet (VAULT ne peut pas le lire).
+
 ### Comité IA sur le compte réel (21 novembre)
 - L'instantané contient les positions Neverless (`snap.nl.pos`) ; `paper.py` les lit avec `VAULT_KEY` et donne au comité la répartition réelle (le suivi fictif applique ses cibles à part). L'entrée du jour garde `reel` (enveloppe, répartition).
 - Accueil : carte « Avis du comité IA » sous les ordres Neverless, avec la décision du juge, l'accord ou désaccord, les ordres traduits en euros sur l'enveloppe réelle et l'avis de chaque modèle.
@@ -331,3 +344,4 @@ Compter environ une heure sur processeur. Il faut cloner Kronos dans `kronos/Kro
 | 20 nov. (soir) | Onglet Agent : stratégies en test, ordres du jour, trading fictif, comité IA |
 | 21 nov. | Radar Neverless : 178 cryptos du top 330, règle d'élan avec filtre Bitcoin testée, onglet et alertes |
 | 21 nov. (midi) | Ordres du jour Neverless à partir de la liste du radar ; Revolut indicatif |
+| 24 déc. | PEA Trade Republic : quatrième compte, conseils d'Investir, règles et décisions ; tableaux qui ne débordent plus sur téléphone |

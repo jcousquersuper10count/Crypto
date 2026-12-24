@@ -23,11 +23,12 @@
     const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 4); shown = from + (target - from) * e; el.textContent = fv(shown); if (k < 1) raf = requestAnimationFrame(step); else shown = target; };
     raf = requestAnimationFrame(step);
   }
-  const SEG = [['holdings', 'Tout'], ['neverless', 'Neverless'], ['revcrypto', 'Revolut Crypto'], ['revrobo', 'Revolut Robo']];
+  const SEG = [['holdings', 'Tout'], ['neverless', 'Neverless'], ['revcrypto', 'Revolut Crypto'], ['revrobo', 'Revolut Robo'], ['pea', 'PEA']];
   function paintSeg(p) {
     document.querySelectorAll('.seg').forEach(el => {
       el.innerHTML = SEG.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === p}" data-p="${k}">${l}</button>`).join('');
       el.querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.p));
+      const on = el.querySelector('[aria-selected="true"]'); if (on && el.offsetParent) el.scrollLeft = on.offsetLeft - el.offsetLeft - 40;
     });
   }
   const eurToUsd = v => v * (typeof eurUsd === 'number' ? eurUsd : 1);
@@ -102,8 +103,8 @@
     return out;
   }
   function ring(items, tot) {
-    const g = [['Crypto', 'var(--crypto, var(--accent))', 0], ['ETF', 'var(--etf)', 0], ['Espèces', 'var(--fg3)', 0]];
-    items.forEach(i => { g[i.type === 'crypto' ? 0 : i.sym === 'Espèces' ? 2 : 1][2] += i.usd; });
+    const g = [['Crypto', 'var(--crypto, var(--accent))', 0], ['ETF', 'var(--etf)', 0], ['Espèces', 'var(--fg3)', 0], ['Actions', 'var(--orange)', 0]];
+    items.forEach(i => { g[i.type === 'crypto' ? 0 : i.sym === 'Espèces' ? 2 : i.action ? 3 : 1][2] += i.usd; });
     const parts = g.filter(x => x[2] > 0.5);
     const strip = `<div class="tm-strip">${parts.map(p => `<span style="flex:${p[2]};background:${p[1]}"></span>`).join('')}</div>
       <div class="tm-leg">${parts.map(p => `<span><i style="background:${p[1]}"></i>${p[0]} <b>${fv(p[2])}</b> <small>${Math.round(p[2] / tot * 100)} %</small></span>`).join('')}</div>`;
@@ -141,7 +142,7 @@
     countTo($('hmTotal'), tot);
     { // a quote counts in "since yesterday" only if it moved since yesterday (no ETF trading on weekends)
       const ystd = new Date(now.getTime() - 864e5).toISOString().slice(0, 10);
-      const w = items.filter(i => i.usd >= MIN_HELD && (i.type === 'crypto' || ((etfP[i.sym] || {}).date || '') >= ystd)), wt = w.reduce((s, i) => s + i.usd, 0);
+      const w = items.filter(i => i.usd >= MIN_HELD && (i.type === 'crypto' || (i.pea ? i.date : (etfP[i.sym] || {}).date || '') >= ystd)), wt = w.reduce((s, i) => s + i.usd, 0);
       const d = wt > 0 ? w.reduce((s, i) => s + i.usd * (i.ch24 || 0) / 100 / (1 + (i.ch24 || 0) / 100), 0) : 0;
       const etfOff = items.some(i => i.type === 'etf' && i.sym !== 'Espèces') && !w.some(i => i.type === 'etf');
       $('hmChg').innerHTML = `<span class="${chClass(d)}">${d >= 0 ? '+' : '−'}${fv(Math.abs(d))} (${chText(d / (tot - d) * 100)})</span> <span class="muted">depuis hier${etfOff ? ', bourse fermée pour les ETF' : ''}</span>`; }
@@ -156,7 +157,7 @@
     $('hmPos').innerHTML = top.map(i => {
       const al = tot > 0 ? i.usd / tot : 0;
       const img = i.img ? `<img src="${esc(i.img)}" alt="" onerror="this.replaceWith(document.createTextNode('${esc(i.sym.slice(0, 2))}'))">` : esc(i.sym.slice(0, 2));
-      return `<div class="hm-p" style="--i:${4 + top.indexOf(i)}"><div class="asset-img">${img}</div><div><span class="n">${esc(i.sym)}</span><span class="muted"> ${esc(i.name)}</span><span class="s"><i style="width:${Math.round(al * 100)}%"></i></span></div><div class="v">${fv(i.usd)}<small class="${i.type === 'crypto' ? chClass(i.ch24) : 'muted'}">${i.type === 'crypto' ? chText(i.ch24) : 'ETF'} · ${(al * 100).toFixed(0)} %</small></div></div>`;
+      return `<div class="hm-p" style="--i:${4 + top.indexOf(i)}"><div class="asset-img">${img}</div><div><span class="n">${esc(i.sym)}</span><span class="muted"> ${esc(i.name)}</span><span class="s"><i style="width:${Math.round(al * 100)}%"></i></span></div><div class="v">${fv(i.usd)}<small class="${i.type === 'crypto' ? chClass(i.ch24) : 'muted'}">${i.type === 'crypto' ? chText(i.ch24) : i.action ? 'Action' : i.sym === 'Espèces' ? 'Espèces' : 'ETF'} · ${(al * 100).toFixed(0)} %</small></div></div>`;
     }).join('') || '<div class="hm-empty">Aucune position.</div>';
 
     // actions
@@ -191,6 +192,8 @@
       const un = items.filter(i => i.type === 'crypto' && i.usd >= MIN_UNCOVERED && !SIG.coins[i.sym] && !['USDC', 'USDT', 'EURC', 'DAI'].includes(i.sym)).sort((a, b) => b.usd - a.usd);
       if (un.length) watch.push({ b: 'warn', l: 'Sans signal', t: `Pas de signal pour ${un.slice(0, 4).map(i => i.sym).join(', ')}${un.length > 4 ? '…' : ''}`, d: `${un.length > 1 ? 'Ces positions ne sont' : 'Cette position n\'est'} pas suivie${un.length > 1 ? 's' : ''} par la page Signaux (${fv(un.reduce((s, i) => s + i.usd, 0))} au total).`, go: 'holdings' });
     }
+    // PEA : décisions à prendre
+    try { if (window.PEA) watch.push(...PEA.aFaire()); } catch (e) { console.warn(e); }
     // stale accounts
     try {
       [['Neverless', sbTx], ['Revolut Crypto', rcTx], ['Revolut Robo', rrTx]].forEach(([n, tx]) => {

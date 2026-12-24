@@ -85,6 +85,7 @@ function sparkSVG(data,w=80,h=28){if(!data||data.length<2)return'';const mn=Math
 // All items
 function allItems(){const it=[];for(const[s,q]of Object.entries(cryptoH)){if(q<=1e-7)continue;const p=prices[s]||{};it.push({sym:s,qty:q,usd:q*(p.p||0),ch24:p.ch24||0,ch7d:p.ch7d||0,ch30d:p.ch30d||0,ch1y:p.ch1y||0,img:p.img||'',name:p.name||s,type:'crypto',src:getSrc(s),spark:p.spark||[]});}
 for(const[tk,q]of Object.entries(etfH)){const e=etfP[tk]||{};it.push({sym:tk,qty:q,usd:q*(e.eur||0)*eurUsd,eur:q*(e.eur||0),priceEUR:e.eur||0,ch24:e.ch24||0,ch7d:e.ch7d||0,ch30d:e.ch30d||0,ch1y:e.ch1y||0,live:!!e.live,img:'',name:e.name||ETFN[tk]||tk,type:'etf',src:'Robo',spark:e.spark||[]});}
+if(window.PEA)it.push(...PEA.items());
 {const c=roboCash();if(c>0)it.push({sym:'Espèces',qty:c,usd:c*eurUsd,eur:c,priceEUR:1,ch24:0,ch7d:0,ch30d:0,ch1y:0,live:false,img:'',name:'Non investies (Revolut Robo)',type:'etf',src:'Robo',spark:[]});}
 return it;}
 
@@ -93,7 +94,7 @@ function renderH(){const tb=document.getElementById('holdBody');let it=allItems(
 it.sort((a,b)=>{let va,vb;switch(sort.col){case'name':return sort.dir==='asc'?a.sym.localeCompare(b.sym):b.sym.localeCompare(a.sym);case'qty':va=a.qty;vb=b.qty;break;case'price':va=a.type==='etf'?(a.priceEUR||0)*eurUsd:(prices[a.sym]?.p||0);vb=b.type==='etf'?(b.priceEUR||0)*eurUsd:(prices[b.sym]?.p||0);break;case'value':va=a.usd;vb=b.usd;break;case'ch24':va=a.ch24;vb=b.ch24;break;case'ch7d':va=a.ch7d;vb=b.ch7d;break;case'ch30d':va=a.ch30d;vb=b.ch30d;break;case'ch1y':va=a.ch1y;vb=b.ch1y;break;default:va=a.usd;vb=b.usd;}return sort.dir==='asc'?va-vb:vb-va;});
 const tot=it.reduce((s,i)=>s+i.usd,0);
 if(!it.length){tb.innerHTML='<tr><td colspan="10" class="muted center">Aucune position ≥ 10$</td></tr>';return;}
-const sc={SwissBorg:'#22c55e',Revolut:'#3b82f6',Multi:'#8b5cf6',Robo:'#f97316'};
+const sc={SwissBorg:'#22c55e',Revolut:'#3b82f6',Multi:'#8b5cf6',Robo:'#f97316',PEA:'#8f74ff'};
 tb.innerHTML=it.map(i=>{const al=tot>0?(i.usd/tot*100):0;const e=i.type==='etf';const pr=e?`${i.priceEUR.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})}\u00a0€`:fv(prices[i.sym]?.p||0);
 const fc=(v,isE)=>isE?'<td class="muted">—</td>':`<td class="${chClass(v)}">${chText(v)}</td>`;
 const c=sc[i.src]||'#888';
@@ -111,7 +112,7 @@ function renderSum(){const it=allItems();const tot=it.reduce((s,i)=>s+i.usd,0);
 const cryptoUSD=it.filter(i=>i.type==='crypto').reduce((s,i)=>s+i.usd,0);
 const etfEUR=it.filter(i=>i.type==='etf').reduce((s,i)=>s+(i.eur||0),0);
 document.getElementById('kpiTotal').textContent=fv(tot);
-document.getElementById('kpiBreak').innerHTML=`${fv(cryptoUSD)}<div class="kpi-sub" style="color:var(--fg3);font-size:.8rem;font-weight:400;letter-spacing:0">ETF : ${Math.round(etfEUR).toLocaleString('fr-FR')}\u00a0€</div>`;
+document.getElementById('kpiBreak').innerHTML=`${fv(cryptoUSD)}<div class="kpi-sub" style="color:var(--fg3);font-size:.8rem;font-weight:400;letter-spacing:0">ETF et PEA : ${Math.round(etfEUR).toLocaleString('fr-FR')}\u00a0€</div>`;
 // 24h change
 const ci=it.filter(i=>i.type==='crypto'&&i.usd>=10);const ct=ci.reduce((s,i)=>s+i.usd,0);
 if(ct>0){const w=ci.reduce((s,i)=>s+(i.ch24*i.usd),0)/ct;document.getElementById('kpiChange').innerHTML=`<span class="${chClass(w)}">${w>=0?'▲':'▼'} ${chText(w)}</span>`;}
@@ -119,6 +120,7 @@ if(ct>0){const w=ci.reduce((s,i)=>s+(i.ch24*i.usd),0)/ct;document.getElementById
 let inv=0;sbTx.forEach(t=>{if(t.Type==='Deposit'&&['EUR','USD'].includes(t['Asset received']))inv+=pn(t['Amount received'])*(t['Asset received']==='EUR'?eurUsd:1);});
 rrTx.forEach(t=>{if((t.Type||'').includes('CASH TOP-UP'))inv+=pn((t['Total Amount']||'').replace(/[^0-9.,]/g,''))*eurUsd;});
 rcTx.forEach(t=>{if((t.Type||'').trim()==='Achat')inv+=pn((t.Value||'').replace(/[^0-9.,]/g,''))*eurUsd;});
+if(window.PEA)inv+=PEA.investi()*eurUsd;
 document.getElementById('kpiInv').textContent=fv(inv);
 const pnl=tot-inv;document.getElementById('kpiPnl').innerHTML=`<span class="${chClass(pnl)}">${fv(pnl)}</span>`;
 // Best
@@ -142,18 +144,20 @@ return`<div class="mkt-card ${ow?'owned':''}" data-name="${c.name.toLowerCase()}
 function filterMkt(){const q=document.getElementById('mktSearch').value.toLowerCase();document.querySelectorAll('.mkt-card').forEach(c=>{c.style.display=(c.dataset.name||'').includes(q)?'':'none';});}
 
 // History
+function escH(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function renderHist(){const list=document.getElementById('histList');const tf=document.getElementById('hType').value,af=document.getElementById('hAsset').value;
 let all=[];
 sbTx.forEach(t=>{const d=t.Date?new Date(t.Date):null;all.push({date:d,type:t.Type||'',src:'SB',rq:pn(t['Amount received']),ra:t['Asset received']||'',sq:pn(t['Amount sent']),sa:t['Asset sent']||'',desc:t.Description||''});});
 rcTx.forEach(t=>{let d=null;try{const mo={janv:'Jan','févr':'Feb',mars:'Mar',avr:'Apr',mai:'May',juin:'Jun',juil:'Jul','août':'Aug',sept:'Sep',oct:'Oct',nov:'Nov','déc':'Dec'};let s=(t.Date||'');for(const[f,e]of Object.entries(mo))s=s.replace(f+'.',e).replace(f,e);d=new Date(s);if(isNaN(d))d=null;}catch(e){}const tp=(t.Type||'').trim().replace(/\u00a0/g,' '),sym=(t.Symbol||'').trim(),q=pn(t.Quantity);if(tp==='Achat')all.push({date:d,type:'Trade',src:'RC',rq:q,ra:sym,sq:0,sa:'',desc:t._manual?'Achat · saisi à la main':'Achat'});else if(tp==='Vente')all.push({date:d,type:'Trade',src:'RC',rq:0,ra:'',sq:q,sa:sym,desc:t._manual?'Vente · saisie à la main':'Vente'});else if(tp.includes('compense')||tp.includes('Apprendre'))all.push({date:d,type:'Deposit',src:'RC',rq:q,ra:sym,sq:0,sa:'',desc:tp});else if(tp==='Envoi')all.push({date:d,type:'Trade',src:'RC',rq:0,ra:'',sq:q,sa:sym,desc:'Envoi'});});
 rrTx.forEach(t=>{const d=t.Date?new Date(t.Date):null;const tk=(t.Ticker||'').trim(),tp=(t.Type||'').trim(),q=pn(t.Quantity);if(!tk)return;if(tp.includes('BUY'))all.push({date:d,type:'Trade',src:'RR',rq:q,ra:tk,sq:0,sa:'',desc:t._manual?'Achat ETF · saisi à la main':'Achat ETF'});else if(tp.includes('SELL'))all.push({date:d,type:'Trade',src:'RR',rq:0,ra:'',sq:q,sa:tk,desc:t._manual?'Vente ETF · saisie à la main':'Vente ETF'});else if(tp.includes('DIVIDEND'))all.push({date:d,type:'Deposit',src:'RR',rq:0,ra:tk,sq:0,sa:'',desc:'Dividende'});});
+if(window.PEA)PEA.operations().forEach(o=>{const d=new Date(o.date+'T12:00:00'),m=o._manual?' · saisi à la main':'';if(o.type==='achat')all.push({date:d,type:'Trade',src:'PEA',rq:o.qte,ra:o.code,sq:0,sa:'',desc:'Achat '+escH(o.nom)+m});else if(o.type==='vente')all.push({date:d,type:'Trade',src:'PEA',rq:0,ra:'',sq:o.qte,sa:o.code,desc:'Vente '+escH(o.nom)+m});else all.push({date:d,type:'Deposit',src:'PEA',rq:o.prix,ra:'EUR',sq:0,sa:'',desc:(o.type==='dividende'?'Dividende '+escH(o.nom):'Versement')+m});});
 let f=all.filter(t=>t.date).sort((a,b)=>b.date-a.date);
 if(tf!=='all')f=f.filter(t=>t.type===tf);if(af!=='all')f=f.filter(t=>t.ra===af||t.sa===af);f=f.slice(0,200);
 if(!f.length){list.innerHTML='<p class="muted center">Aucune transaction</p>';return;}
-const sc={SB:'#22c55e',RC:'#3b82f6',RR:'#f97316'};
+const sc={SB:'#22c55e',RC:'#3b82f6',RR:'#f97316',PEA:'#8f74ff'};
 list.innerHTML=f.map(t=>{const ds=t.date.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'});const ts=t.date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});const tc=t.type==='Trade'?'trade':'deposit';const c=sc[t.src]||'#888';
 return`<div class="hist-item"><div class="hist-date">${ds}<br>${ts}</div><div class="hist-type ${tc}">${t.type}</div><div class="hist-recv">${t.rq?'+'+fq(t.rq)+' '+t.ra:'—'}</div><div class="hist-sent">${t.sq?'-'+fq(t.sq)+' '+t.sa:'—'}</div><div class="hist-desc"><span style="color:${c};font-size:0.6rem;font-weight:600">${t.src}</span> ${t.desc}</div></div>`;}).join('');}
-function popFilter(){const sel=document.getElementById('hAsset');sel.innerHTML='<option value="all">Tous</option>';const a=new Set();sbTx.forEach(t=>{if(t['Asset received'])a.add(t['Asset received']);if(t['Asset sent'])a.add(t['Asset sent']);});rcTx.forEach(t=>{if(t.Symbol)a.add(t.Symbol);});rrTx.forEach(t=>{if(t.Ticker)a.add(t.Ticker);});[...a].filter(x=>!['EUR','USD'].includes(x)).sort().forEach(x=>{const o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o);});}
+function popFilter(){const sel=document.getElementById('hAsset');sel.innerHTML='<option value="all">Tous</option>';const a=new Set();sbTx.forEach(t=>{if(t['Asset received'])a.add(t['Asset received']);if(t['Asset sent'])a.add(t['Asset sent']);});rcTx.forEach(t=>{if(t.Symbol)a.add(t.Symbol);});rrTx.forEach(t=>{if(t.Ticker)a.add(t.Ticker);});if(window.PEA)PEA.operations().forEach(o=>a.add(o.code));[...a].filter(x=>!['EUR','USD'].includes(x)).sort().forEach(x=>{const o=document.createElement('option');o.value=x;o.textContent=x;sel.appendChild(o);});}
 
 // Analytics
 function renderAna(){const cv=document.getElementById('donutChart');cv.width=460;cv.height=380;const ctx=cv.getContext('2d');
@@ -171,7 +175,7 @@ const cv2=document.getElementById('actChart');const c2=cv2.getContext('2d');c2.c
 const gridC=isDark()?'#252a3a':'#e0e3ec';c2.strokeStyle=gridC;c2.lineWidth=0.5;for(let i=0;i<=4;i++){const y=p+(h*i/4);c2.beginPath();c2.moveTo(p,y);c2.lineTo(cv2.width-p,y);c2.stroke();}
 const lblC=isDark()?'#5f6580':'#9298b0';ms.forEach((m,i)=>{const x=p+i*(bw+gp)+gp/2;const bh=(vs[i]/mx)*h,y=p+h-bh;const g=c2.createLinearGradient(x,y,x,p+h);g.addColorStop(0,'#4f6ef7');g.addColorStop(1,isDark()?'rgba(79,110,247,0.1)':'rgba(79,110,247,0.15)');c2.fillStyle=g;c2.beginPath();c2.roundRect(x,y,bw,bh,[3,3,0,0]);c2.fill();c2.fillStyle=lblC;c2.font='9px "Geist Mono"';c2.textAlign='center';c2.fillText(m.slice(5),x+bw/2,p+h+15);c2.fillText(vs[i],x+bw/2,y-5);});
 // Stats
-document.getElementById('statGrid').innerHTML=[{v:sbTx.filter(t=>t.Type==='Trade').length+rcTx.filter(t=>['Achat','Vente'].includes((t.Type||'').trim())).length,l:'Trades crypto'},{v:rrTx.filter(t=>(t.Type||'').includes('BUY')||(t.Type||'').includes('SELL')).length,l:'Trades ETF'},{v:Object.keys(cryptoH).filter(s=>cryptoH[s]>1e-7).length,l:'Cryptos'},{v:Object.keys(etfH).length,l:'ETFs'},{v:sbTx.length+rcTx.length+rrTx.length,l:'Opérations'}].map(s=>`<div class="stat-item"><div class="sv">${s.v.toLocaleString()}</div><div class="sl">${s.l}</div></div>`).join('');}
+document.getElementById('statGrid').innerHTML=[{v:sbTx.filter(t=>t.Type==='Trade').length+rcTx.filter(t=>['Achat','Vente'].includes((t.Type||'').trim())).length,l:'Trades crypto'},{v:rrTx.filter(t=>(t.Type||'').includes('BUY')||(t.Type||'').includes('SELL')).length,l:'Trades ETF'},{v:Object.keys(cryptoH).filter(s=>cryptoH[s]>1e-7).length,l:'Cryptos'},{v:Object.keys(etfH).length,l:'ETFs'},{v:sbTx.length+rcTx.length+rrTx.length+(window.PEA?PEA.operations().length:0),l:'Opérations'}].map(s=>`<div class="stat-item"><div class="sv">${s.v.toLocaleString()}</div><div class="sl">${s.l}</div></div>`).join('');}
 
 // Upload
 function txSig(tab){const a={Neverless:sbTx,Revolut_Crypto:rcTx,Revolut_Robo:rrTx}[tab]||[];return a.length+'|'+JSON.stringify(a[a.length-1]||{});}
@@ -206,7 +210,7 @@ el.innerHTML=m==='key'?'<span class="green">● Connecté au script avec ta clé
 const bk=document.getElementById('bkList');if(bk){const t=window.tabBackups||{};const rows=Object.entries(t).flatMap(([tab,l])=>l.slice(0,3).map(n=>{const m=n.match(/_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/);return`<li><span>${tab.replace('_',' ')} · ${m?`${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`:n}</span><button type="button" class="imp-cancel" onclick="restoreBackup('${tab}','${n}')">Restaurer</button></li>`;}));bk.innerHTML=rows.length?rows.join(''):'<li class="muted">Aucune sauvegarde pour l\'instant : elles sont créées à chaque import.</li>';}}
 async function logVal(v,n){if(window.dataMode!=='key')return;await gasPost({action:'log_value',valueUSD:v,valueEUR:v/eurUsd,nbAssets:n});}
 // Les points enregistrés avec des prix incomplets (bug corrigé le 15/11/2026) sont écartés : valeur < 60 % de la médiane
-async function fetchHist(){const j=await gasGet('history');if(!j||j.status!=='ok'||!j.data)return[];let d=j.data.map(x=>({date:new Date(x.date),v:+x.valueUSD})).filter(x=>x.v>0&&!isNaN(x.date)).sort((a,b)=>a.date-b.date);if(d.length>4){const m=[...d.map(x=>x.v)].sort((a,b)=>a-b)[d.length>>1];d=d.filter(x=>x.v>=0.6*m);}return d;}
+async function fetchHist(){const j=await gasGet('history');if(!j||j.status!=='ok'||!j.data)return[];let d=j.data.map(x=>({date:new Date(x.date),v:+x.valueUSD})).filter(x=>x.v>0&&!isNaN(x.date)).sort((a,b)=>a.date-b.date);if(d.length>4){const m=[...d.map(x=>x.v)].sort((a,b)=>a-b)[d.length>>1];d=d.filter(x=>x.v>=0.6*m||x.date>=new Date('2026-11-16'));}return d;}
 function setPeriod(d){selPer=d;document.querySelectorAll('.pbtn').forEach(b=>b.classList.remove('active'));event.target.classList.add('active');renderEvo();}
 function renderEvo(){const cv=document.getElementById('evoChart');const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
 const tCol=isDark()?'#e4e6f0':'#1a1d26';const mutCol=isDark()?'#5f6580':'#9298b0';const gridCol=isDark()?'#252a3a':'#e0e3ec';
@@ -248,8 +252,9 @@ if(j&&j.status==='ok'&&j.tabs){window.dataMode='key';window.serverManual=Array.i
 else{if(j&&j.status==='denied')window.dataMode='denied';
 const sb=await getCSV(SHEET_URLS.sb,'SB');if(sb){sbTx=parseCSV(sb);window.dataMode=window.dataMode||'public';}const rc=await getCSV(SHEET_URLS.rc,'RC');if(rc)rcTx=parseCSV(rc).map(t=>(t.Date=frDate(t.Date),t));const rr=await getCSV(SHEET_URLS.rr,'RR');if(rr)rrTx=parseCSV(rr);
 if(!sb&&!window.dataMode)window.dataMode='locked';}
-try{window.applyManual&&applyManual();}catch(e){console.warn(e);}merge();popFilter();renderHist();try{renderKeyState();}catch(e){}return sbTx.length>0||rcTx.length>0||rrTx.length>0;}
-async function loadPrices(){setS('Prix...');const a=Object.entries(cryptoH).filter(([s,q])=>q>1e-7).map(([s])=>s);prices=await fetchPrices(a);window.pricesStale=null;try{const miss=a.filter(k=>!prices[k]&&CGM[k]);if(miss.length){let c=null;try{const r=await fetch('data/prices.json?t='+Date.now());if(r.ok){const j=await r.json();c={t:Date.parse(j.generated),p:j.prices};}}catch(e){}const l=JSON.parse(localStorage.getItem('vault_prices')||'null');if(l&&l.p&&(!c||l.t>c.t))c=l;if(c&&c.p){let n=0;for(const k of miss)if(c.p[k]){prices[k]=c.p[k];n++;}if(n)window.pricesStale=c.t;}}if(Object.keys(prices).length)localStorage.setItem('vault_prices',JSON.stringify({t:window.pricesStale||Date.now(),p:prices}));}catch(e){}if(!Object.keys(etfP).length){const lp=lastETFPrices();for(const tk of Object.keys(etfH))etfP[tk]={eur:lp[tk]||0,name:ETFN[tk]||tk};}dropDust(cryptoH);renderH();renderSum();setS('ETF...');await fetchETF();renderH();renderSum();const ap=document.querySelector('.page.active');if(ap&&ap.id==='p-neverless')renderSource('nev');else if(ap&&ap.id==='p-revcrypto')renderSource('rc');else if(ap&&ap.id==='p-revrobo')renderSourceETF();setS('En direct',true);}
+if(window.PEA)PEA.charger(j&&j.status==='ok'?j:null);
+try{window.applyManual&&applyManual();}catch(e){console.warn(e);}merge();popFilter();renderHist();try{renderKeyState();}catch(e){}return sbTx.length>0||rcTx.length>0||rrTx.length>0||!!(window.PEA&&PEA.operations().length);}
+async function loadPrices(){setS('Prix...');const a=Object.entries(cryptoH).filter(([s,q])=>q>1e-7).map(([s])=>s);prices=await fetchPrices(a);window.pricesStale=null;try{const miss=a.filter(k=>!prices[k]&&CGM[k]);if(miss.length){let c=null;try{const r=await fetch('data/prices.json?t='+Date.now());if(r.ok){const j=await r.json();c={t:Date.parse(j.generated),p:j.prices};}}catch(e){}const l=JSON.parse(localStorage.getItem('vault_prices')||'null');if(l&&l.p&&(!c||l.t>c.t))c=l;if(c&&c.p){let n=0;for(const k of miss)if(c.p[k]){prices[k]=c.p[k];n++;}if(n)window.pricesStale=c.t;}}if(Object.keys(prices).length)localStorage.setItem('vault_prices',JSON.stringify({t:window.pricesStale||Date.now(),p:prices}));}catch(e){}if(!Object.keys(etfP).length){const lp=lastETFPrices();for(const tk of Object.keys(etfH))etfP[tk]={eur:lp[tk]||0,name:ETFN[tk]||tk};}dropDust(cryptoH);renderH();renderSum();setS('ETF...');await Promise.all([fetchETF(),window.PEA&&PEA.chargerCotes()]);renderH();renderSum();const ap=document.querySelector('.page.active');if(ap&&ap.id==='p-neverless')renderSource('nev');else if(ap&&ap.id==='p-revcrypto')renderSource('rc');else if(ap&&ap.id==='p-revrobo')renderSourceETF();else if(ap&&ap.id==='p-pea')PEA.rendre();setS('En direct',true);}
 async function loadMkt(){setS('Marché...');mktData=await fetchMkt();renderMkt();setS('En direct',true);}
 async function refreshAll(){const b=document.querySelector('.topbar-refresh');b.classList.add('spin');await loadSheets();await loadPrices();if(mktData.length)await loadMkt();setS('En direct',true);updTime();b.classList.remove('spin');}
 
@@ -379,7 +384,7 @@ const topPct=items[0]?(items[0].usd/tot*100):0;
 const over20=items.filter(i=>i.usd/tot>0.2).length;
 // Sectors
 const sectorMap={};
-items.forEach(i=>{const sec=getSector(i.sym);sectorMap[sec]=(sectorMap[sec]||0)+i.usd;});
+items.forEach(i=>{const sec=i.pea?(i.socle?'ETF_World':i.action?'Actions_PEA':'Espèces'):getSector(i.sym);sectorMap[sec]=(sectorMap[sec]||0)+i.usd;});
 const nbSectors=Object.keys(sectorMap).filter(s=>sectorMap[s]/tot>0.02).length;
 // Risk score (0-100, lower=safer)
 let score=0;
@@ -506,11 +511,11 @@ renderH=function(){
 const tb=document.getElementById('holdBody');const pruData=computePRU();
 let it=allItems().filter(i=>i.usd>=10);
 it.forEach(i=>{const d=pruData[i.sym];i.pru=d&&d.totalQty>0?d.totalCost/d.totalQty:0;i.pnlPct=i.pru>0?((prices[i.sym]?.p||0)/i.pru-1)*100:0;});
-const ep=etfPRU();it.forEach(i=>{if(i.type!=='etf')return;const c=ep[i.sym];i.pru=c?c*eurUsd:0;i.pnlPct=c?((i.priceEUR||0)/c-1)*100:0;});
+const ep=etfPRU();it.forEach(i=>{if(i.type!=='etf')return;const c=i.pea?i.pruEUR:ep[i.sym];i.pru=c?c*eurUsd:0;i.pnlPct=c?((i.priceEUR||0)/c-1)*100:0;});
 it.sort((a,b)=>{let va,vb;switch(sort.col){case'name':return sort.dir==='asc'?a.sym.localeCompare(b.sym):b.sym.localeCompare(a.sym);case'pru':va=a.pru;vb=b.pru;break;case'pnl':va=a.pnlPct;vb=b.pnlPct;break;case'qty':va=a.qty;vb=b.qty;break;case'price':va=a.type==='etf'?(a.priceEUR||0)*eurUsd:(prices[a.sym]?.p||0);vb=b.type==='etf'?(b.priceEUR||0)*eurUsd:(prices[b.sym]?.p||0);break;case'value':va=a.usd;vb=b.usd;break;case'ch24':va=a.ch24;vb=b.ch24;break;case'ch7d':va=a.ch7d;vb=b.ch7d;break;default:va=a.usd;vb=b.usd;}return sort.dir==='asc'?(va||0)-(vb||0):(vb||0)-(va||0);});
 const tot=it.reduce((s,i)=>s+i.usd,0);
 if(!it.length){tb.innerHTML='<tr><td colspan="10" class="muted center">Aucune position ≥ 10$</td></tr>';return;}
-const sc={SwissBorg:'#22c55e',Revolut:'#3b82f6',Multi:'#8b5cf6',Robo:'#f97316'};
+const sc={SwissBorg:'#22c55e',Revolut:'#3b82f6',Multi:'#8b5cf6',Robo:'#f97316',PEA:'#8f74ff'};
 tb.innerHTML=it.map(i=>{const al=tot>0?(i.usd/tot*100):0;const e=i.type==='etf';const pr=e?fv((i.priceEUR||0)*eurUsd):fv(prices[i.sym]?.p||0);
 const fc=(v,isE)=>isE?'<td class="muted">—</td>':`<td class="${chClass(v)}">${chText(v)}</td>`;
 const c=sc[i.src]||'#888';

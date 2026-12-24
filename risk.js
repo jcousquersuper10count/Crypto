@@ -39,8 +39,9 @@
     return items.filter(i => i.usd > 0).map(i => {
       let pnl = null;
       if (i.type === 'crypto') { const d = pru[i.sym]; if (d && d.totalQty > 0 && prices[i.sym] && prices[i.sym].p) pnl = (prices[i.sym].p / (d.totalCost / d.totalQty) - 1) * 100; }
+      else if (i.pea) pnl = i.pruEUR ? (i.priceEUR / i.pruEUR - 1) * 100 : null;
       else if (ep[i.sym] && i.priceEUR) pnl = (i.priceEUR / ep[i.sym] - 1) * 100;
-      return { sym: i.sym, type: i.sym === 'Espèces' ? 'cash' : STABLE.has(i.sym) ? 'cash' : i.type, eur: eurOf(i.usd), pnl, name: i.name || i.sym };
+      return { sym: i.sym, type: i.sym === 'Espèces' ? 'cash' : STABLE.has(i.sym) ? 'cash' : i.type, eur: eurOf(i.usd), pnl, name: i.name || i.sym, pea: !!i.pea };
     });
   }
 
@@ -66,8 +67,8 @@
       if (pct > lim + 0.05) over.push(`${p.sym} ${fp(pct, 1)} > ${fp(lim, 1)} : vendre ${fe(p.eur - tot * lim / 100)}`);
     });
     out.push({ id: 'line', ok: !over.length, t: over.length ? `${over.length} crypto${over.length > 1 ? 's' : ''} au-dessus de sa limite` : `Chaque crypto sous sa limite (${R.lineMax} % au plus, moins si très volatile)`, a: over.join(' · ') });
-    const big = P.filter(p => p.type === 'etf' && p.eur / tot * 100 > R.etfMax);
-    out.push({ id: 'etf', ok: !big.length, t: big.length ? `${big.map(p => p.sym).join(', ')} au-dessus de ${R.etfMax} %` : `Aucun ETF au-dessus de ${R.etfMax} %`, a: big.map(p => `${p.sym} : alléger de ${fe(p.eur - tot * R.etfMax / 100)}`).join(' · ') });
+    const big = P.filter(p => p.type === 'etf' && !p.pea && p.eur / tot * 100 > R.etfMax);
+    out.push({ id: 'etf', ok: !big.length, t: big.length ? `${big.map(p => p.sym).join(', ')} au-dessus de ${R.etfMax} %` : `Aucun ETF au-dessus de ${R.etfMax} %${P.some(p => p.pea) ? ' (le PEA a ses propres règles)' : ''}`, a: big.map(p => `${p.sym} : alléger de ${fe(p.eur - tot * R.etfMax / 100)}`).join(' · ') });
     const loss = cr.filter(p => p.pnl != null && p.pnl <= -R.lossMax && p.eur >= 20).sort((a, b) => a.pnl - b.pnl);
     out.push({ id: 'loss', ok: !loss.length, t: loss.length ? `${loss.length} crypto${loss.length > 1 ? 's' : ''} à plus de −${R.lossMax} % de ton prix d'achat` : `Aucune crypto à plus de −${R.lossMax} % de ton prix d'achat`,
       a: loss.length ? loss.map(p => `${p.sym} ${fp(p.pnl)}`).join(' · ') + ' : décider de garder ou couper, plutôt que laisser faire' : '' });

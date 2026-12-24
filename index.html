@@ -6,11 +6,11 @@
 <title>Vault</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202611220741">
-<link rel="stylesheet" href="signals.css?v=202611220741">
-<link rel="stylesheet" href="theme.css?v=202611220741">
-<link rel="stylesheet" href="pro.css?v=202611220741">
-<link rel="stylesheet" href="holo.css?v=202611220741">
+<link rel="stylesheet" href="style.css?v=202612241930">
+<link rel="stylesheet" href="signals.css?v=202612241930">
+<link rel="stylesheet" href="theme.css?v=202612241930">
+<link rel="stylesheet" href="pro.css?v=202612241930">
+<link rel="stylesheet" href="holo.css?v=202612241930">
 </head>
 <body>
 <div id="gate" class="gate"><div class="gate-glow"></div><div class="gate-box"><div class="gate-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path class="g1" d="M12 2 21 7v10l-9 5-9-5V7z"/><path class="g2" d="M12 8l4 2.3v4.4L12 17l-4-2.3v-4.4z"/></svg><span>VAULT</span></div><p class="gate-sub">Ton portefeuille, une décision par jour.</p><input type="password" id="gatePwd" placeholder="Mot de passe" autofocus aria-label="Mot de passe"><button onclick="checkPwd()">Entrer</button><p class="gate-err" id="gateErr"></p></div></div>
@@ -126,6 +126,27 @@
 <div class="page-head"><h2>Revolut Robo-Advisor</h2><div class="source-total" id="rrTotal">--</div></div>
 <div class="table-wrap"><table class="htable"><thead><tr><th>ETF</th><th>Qté</th><th>Prix</th><th>Valeur</th><th>PRU</th><th>Gain %</th><th>1 j</th><th>7 j</th><th>30 j</th><th>60 séances</th><th>Alloc</th></tr></thead><tbody id="rrBody"></tbody></table></div>
 <p class="muted" id="rrNote" style="margin-top:0.7rem"></p>
+</section>
+
+<!-- PEA -->
+<section class="page" id="p-pea">
+<div class="seg" role="tablist"></div>
+<div class="page-head"><h2>PEA (Trade Republic)</h2><div class="source-total" id="peTotal"></div></div>
+<div id="peEtat"></div>
+<div class="pe-grid">
+<div><h3 class="hm-h">Quoi faire</h3><ul class="pe-list" id="peActions"></ul></div>
+<div><h3 class="hm-h">Mes règles pour le PEA</h3><div id="peRisques"></div></div>
+</div>
+<h3 class="hm-h">Positions</h3>
+<div class="table-wrap"><table class="htable"><thead><tr><th>Titre</th><th>Qté</th><th>Prix</th><th>Valeur</th><th>PRU</th><th>Gain %</th><th>1 j</th><th>7 j</th><th>30 j</th><th>60 séances</th><th>Alloc</th></tr></thead><tbody id="peBody"></tbody></table></div>
+<p class="muted" id="peNote" style="margin-top:0.7rem"></p>
+<details class="rk pe-ops"><summary id="peOpsN">Opérations</summary><p class="muted" id="peLu"></p><ul class="pe-chg pe-opl" id="peOps"></ul></details>
+<h3 class="hm-h">Investir</h3>
+<div class="rk pe-inv"><div class="rk-head"><b id="peNum"></b><span><input type="file" accept="application/pdf,.pdf" id="fInv" onchange="PEA.investir(this)" class="pe-file"><label for="fInv" class="uz-btn">Importer le PDF</label></span></div>
+<p class="uz-status" id="sInv" role="status"></p>
+<h4 id="peChgH" hidden></h4><ul class="pe-chg" id="peChg"></ul>
+<input type="search" id="peQ" placeholder="Chercher l'avis sur une valeur" aria-label="Chercher l'avis sur une valeur" oninput="PEA.chercher()" hidden><ul class="pe-chg" id="peRes"></ul></div>
+<p class="hm-note">Les achats et ventes proposés appliquent les avis d'Investir et tes règles. C'est une aide à la décision : VAULT ne passe aucun ordre, tu les passes toi-même dans Trade Republic.</p>
 </section>
 
 <!-- Performance -->
@@ -269,32 +290,35 @@
 <div class="upload-zone"><div class="uz-icon">💎</div><div class="uz-title">Neverless</div><input type="file" accept=".csv" id="fNev" onchange="doUpload('Neverless',this)" style="display:none"><label for="fNev" class="uz-btn">Choisir</label><div class="uz-status" id="sNev"></div></div>
 <div class="upload-zone"><div class="uz-icon">🪙</div><div class="uz-title">Revolut Crypto</div><input type="file" accept=".csv" id="fRC" onchange="doUpload('Revolut_Crypto',this)" style="display:none"><label for="fRC" class="uz-btn">Choisir</label><div class="uz-status" id="sRC"></div></div>
 <div class="upload-zone"><div class="uz-icon">📊</div><div class="uz-title">Revolut Robo</div><input type="file" accept=".csv" id="fRR" onchange="doUpload('Revolut_Robo',this)" style="display:none"><label for="fRR" class="uz-btn">Choisir</label><div class="uz-status" id="sRR"></div></div>
+<div class="upload-zone"><div class="uz-icon">🏛️</div><div class="uz-title">PEA (Trade Republic)</div><input type="file" accept=".csv" id="fPEA" onchange="PEA.csv(this)" style="display:none"><label for="fPEA" class="uz-btn">Choisir</label><div class="uz-status" id="sPEA"></div></div>
 </div>
 <div class="imp-bk"><h3>Opérations saisies à la main</h3><p class="muted" id="moImp">Aucune.</p></div>
 <div class="imp-bk"><h3>Sauvegardes</h3><p class="muted">Les 5 dernières versions de chaque onglet sont gardées dans ta Google Sheet (onglets masqués).</p><ul id="bkList"></ul><p class="imp-state" id="bkMsg"></p></div>
 </section>
 </main>
 </div>
-<script src="console.js?v=202611220741"></script>
-<script src="app.js?v=202611220741"></script>
-<script src="signals.js?v=202611220741"></script>
-<script src="home.js?v=202611220741"></script>
-<script src="manual.js?v=202611220741"></script>
-<script src="agent.js?v=202611220741"></script>
-<script src="risk.js?v=202611220741"></script>
-<script src="radar.js?v=202611220741"></script>
-<script src="fees.js?v=202611220741"></script>
-<script src="ui.js?v=202611220741"></script>
-<script src="orders.js?v=202611220741"></script>
+<script src="console.js?v=202612241930"></script>
+<script src="app.js?v=202612241930"></script>
+<script src="pea-regles.js?v=202612241930"></script>
+<script src="pea.js?v=202612241930"></script>
+<script src="signals.js?v=202612241930"></script>
+<script src="home.js?v=202612241930"></script>
+<script src="manual.js?v=202612241930"></script>
+<script src="agent.js?v=202612241930"></script>
+<script src="risk.js?v=202612241930"></script>
+<script src="radar.js?v=202612241930"></script>
+<script src="fees.js?v=202612241930"></script>
+<script src="ui.js?v=202612241930"></script>
+<script src="orders.js?v=202612241930"></script>
 <dialog id="moDlg" class="mo-dlg" aria-labelledby="moTitle">
 <form id="moForm" method="dialog" onsubmit="return addManual(event)">
 <div class="mo-head"><h3 id="moTitle">Saisir une opération</h3><button type="button" class="mo-x" onclick="closeManual()" aria-label="Fermer">✕</button></div>
 <p class="muted mo-sub">Elle compte tout de suite dans ton portefeuille. Quand ton prochain import contient la même opération, la saisie disparaît d'elle-même.</p>
-<div class="mo-seg" role="radiogroup" aria-label="Sens"><label><input type="radio" name="moSide" value="buy" checked><span>Achat</span></label><label><input type="radio" name="moSide" value="sell"><span>Vente</span></label></div>
+<div class="mo-seg" role="radiogroup" aria-label="Sens"><label><input type="radio" name="moSide" value="buy" checked><span>Achat</span></label><label><input type="radio" name="moSide" value="sell"><span>Vente</span></label><label class="mo-pea" hidden><input type="radio" name="moSide" value="dep"><span>Versement</span></label><label class="mo-pea" hidden><input type="radio" name="moSide" value="div"><span>Dividende</span></label></div>
 <div class="mo-grid">
-<label>Compte<select id="moAcct"><option value="Revolut_Crypto">Revolut Crypto</option><option value="Neverless">Neverless</option><option value="Revolut_Robo">Revolut Robo (ETF)</option></select></label>
+<label>Compte<select id="moAcct"><option value="Revolut_Crypto">Revolut Crypto</option><option value="Neverless">Neverless</option><option value="Revolut_Robo">Revolut Robo (ETF)</option><option value="PEA">PEA (Trade Republic)</option></select></label>
 <label>Actif<input id="moSym" list="moSyms" required autocomplete="off" placeholder="BTC" oninput="moFill()"></label>
-<label>Quantité<input id="moQty" required inputmode="decimal" placeholder="0,01" oninput="moTot()"></label>
+<label><span id="moQtyL">Quantité</span><input id="moQty" required inputmode="decimal" placeholder="0,01" oninput="moTot()"></label>
 <label>Prix unitaire (€)<input id="moPx" required inputmode="decimal" oninput="moTot()"></label>
 <label>Frais (€)<input id="moFee" inputmode="decimal" value="0" oninput="moTot()"></label>
 <label>Date<input id="moDate" type="datetime-local" required></label>

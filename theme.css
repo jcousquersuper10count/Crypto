@@ -167,7 +167,7 @@ button{font-family:inherit;}
 /* ---------- v4 : une teinte par onglet (thème sombre) ---------- */
 [data-theme="dark"]{--h:258;--bg:hsl(var(--h) 26% 5.2%);--bg2:hsl(var(--h) 20% 8.8%);--bg3:hsl(var(--h) 18% 12.5%);--border:hsl(var(--h) 16% 17%);--fg2:hsl(var(--h) 12% 68%);--fg3:hsl(var(--h) 10% 47%);--accent:hsl(var(--h) 92% 77%);--accent-bg:hsl(var(--h) 45% 17%);--sb-bg:hsl(var(--h) 26% 6.4%);--sb-hover:hsl(var(--h) 18% 11%);--sb-active-bg:hsl(var(--h) 45% 17%);--sb-active-fg:hsl(var(--h) 95% 84%);--input-bg:hsl(var(--h) 18% 12.5%);--gate-bg:hsl(var(--h) 26% 5.2%);}
 [data-theme="dark"][data-page="home"]{--h:258;}
-[data-theme="dark"][data-page="holdings"],[data-theme="dark"][data-page="neverless"],[data-theme="dark"][data-page="revcrypto"],[data-theme="dark"][data-page="revrobo"]{--h:214;}
+[data-theme="dark"][data-page="holdings"],[data-theme="dark"][data-page="neverless"],[data-theme="dark"][data-page="revcrypto"],[data-theme="dark"][data-page="revrobo"],[data-theme="dark"][data-page="pea"]{--h:214;}
 [data-theme="dark"][data-page="signals"]{--h:186;}
 [data-theme="dark"][data-page="performance"]{--h:42;}
 [data-theme="dark"][data-page="history"]{--h:300;}
@@ -343,7 +343,7 @@ body,.sidebar{transition:background-color .6s var(--ease),border-color .6s var(-
 .mo-seg span{display:block;text-align:center;padding:.5rem;border-radius:8px;font-weight:600;font-size:.9rem;color:var(--fg2);cursor:pointer;}
 .mo-seg input:checked+span{background:var(--bg2);color:var(--fg);box-shadow:var(--card-shadow);}
 .mo-seg label:first-child input:checked+span{color:var(--green);}
-.mo-seg label:last-child input:checked+span{color:var(--red);}
+.mo-seg input[value="sell"]:checked+span{color:var(--red);}
 .mo-seg input:focus-visible+span{outline:2px solid var(--accent);}
 .mo-grid{display:grid;grid-template-columns:1fr 1fr;gap:.7rem .8rem;}
 .mo-grid label{display:grid;gap:.3rem;font-size:.76rem;color:var(--fg2);font-weight:500;}

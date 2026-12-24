@@ -13,9 +13,13 @@
   const saveLocal = () => { try { localStorage.setItem(LS, JSON.stringify(list)); } catch (e) {} };
   async function saveServer() {
     if (window.dataMode !== 'key') return { status: 'ok', local: true };
-    return await gasPost({ action: 'manual_save', list });
+    // le PEA a ses propres lignes dans la même liste : on les reprend telles qu'elles sont à cet instant
+    const s = await gasGet('read');
+    if (!s || s.status !== 'ok' || !Array.isArray(s.manual)) return s;
+    return gasPost({ action: 'manual_save', list: list.concat(s.manual.filter(PEA.speciale)) });
   }
-  const ACCT = { Neverless: 'Neverless', Revolut_Crypto: 'Revolut Crypto', Revolut_Robo: 'Revolut Robo' };
+  const ACCT = { Neverless: 'Neverless', Revolut_Crypto: 'Revolut Crypto', Revolut_Robo: 'Revolut Robo', PEA: 'PEA' };
+  const SENS = { buy: 'Achat', sell: 'Vente', dep: 'Versement', div: 'Dividende' };
   const fe = n => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
   const fqty = n => n.toLocaleString('fr-FR', { maximumFractionDigits: 8 });
 
@@ -69,7 +73,7 @@
     const local = loadLocal();
     let push = false;
     if (window.dataMode === 'key' && Array.isArray(window.serverManual)) {
-      list = window.serverManual.slice();
+      list = window.serverManual.filter(e => !PEA.speciale(e));
       if (!list.length && local.length && !window._manualPushed) { list = local; push = true; window._manualPushed = true; }
       window.serverManual = null;
     } else if (!list.length) list = local;
@@ -85,7 +89,7 @@
     const n = list.length, c = $('moCount');
     if (c) { c.hidden = !n; c.textContent = n; }
     const sorted = list.slice().sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-    const li = sorted.map(e => `<li><span class="mo-side ${e.side}">${e.side === 'buy' ? 'Achat' : 'Vente'}</span><span><b>${fqty(+e.qty)} ${e.sym}</b> à ${fe(+e.price)}<small>${ACCT[e.acct]} · ${new Date(e.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><button type="button" class="mo-del" onclick="delManual('${e.id}')" aria-label="Supprimer cette saisie">Supprimer</button></li>`).join('');
+    const li = sorted.map(e => `<li><span class="mo-side ${e.side}">${SENS[e.side]}</span><span><b>${fqty(+e.qty)} ${e.sym}</b> à ${fe(+e.price)}<small>${ACCT[e.acct]} · ${new Date(e.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><button type="button" class="mo-del" onclick="delManual('${e.id}')" aria-label="Supprimer cette saisie">Supprimer</button></li>`).join('');
     const ul = $('moList'); if (ul) ul.innerHTML = li || '<li class="muted">Aucune opération en attente.</li>';
     const imp = $('moImp');
     if (imp) {
@@ -96,6 +100,7 @@
   }
 
   function heldQty(acct, sym) {
+    if (acct === 'PEA') return PEA.detenu(sym);
     const b = acct === 'Neverless' ? compSBraw(sbTx) : acct === 'Revolut_Crypto' ? compRC(rcTx) : compRR(rrTx);
     return b[sym] || 0;
   }
@@ -107,55 +112,80 @@
 
   window.openManual = function () {
     const d = $('moDlg'); if (!d) return;
-    const syms = new Set([...Object.keys(cryptoH || {}), ...Object.keys(etfH || {}), ...Object.keys(CGM)]);
-    $('moSyms').innerHTML = [...syms].sort().map(s => `<option value="${s}">`).join('');
     const now = new Date(); now.setSeconds(0, 0);
     $('moDate').value = new Date(now - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
     try { const a = localStorage.getItem('vault_manual_acct'); if (a) $('moAcct').value = a; } catch (e) {}
-    $('moErr').textContent = ''; renderList(); moTot();
+    $('moErr').textContent = ''; renderList(); moCompte();
     d.showModal(); $('moSym').focus();
   };
   window.closeManual = () => $('moDlg').close();
   window.moFill = function () {
+    if ($('moAcct').value === 'PEA') {
+      const i = PEA.trouver($('moSym').value), x = i && PEA.prix(i);
+      if (x) $('moPx').value = String(+x.toPrecision(6)).replace('.', ',');
+      return moTot();
+    }
     const s = $('moSym').value.trim().toUpperCase(); const p = eurPrice(s);
     if (p) $('moPx').value = String(+p.toPrecision(6)).replace('.', ',');
     if (typeof ETFY !== 'undefined' && ETFY[s]) $('moAcct').value = 'Revolut_Robo';
     else if ($('moAcct').value === 'Revolut_Robo' && CGM[s]) $('moAcct').value = 'Revolut_Crypto';
     moTot();
   };
+  // le PEA accepte aussi les versements et les dividendes, et se saisit par nom, code ou ISIN
+  window.moCompte = function () {
+    const pea = $('moAcct').value === 'PEA', cote = document.querySelector('input[name=moSide]:checked');
+    document.querySelectorAll('.mo-pea').forEach(l => { l.hidden = !pea; });
+    $('moSym').closest('form').querySelector('.mo-seg').classList.toggle('quatre', pea);
+    if (!pea && (cote.value === 'dep' || cote.value === 'div')) document.querySelector('input[name=moSide][value=buy]').checked = true;
+    const side = document.querySelector('input[name=moSide]:checked').value, somme = side === 'dep' || side === 'div';
+    const voir = (id, v) => { const e = $(id); e.closest('label').hidden = !v; e.required = v && id !== 'moFee'; };
+    voir('moSym', side !== 'dep'); voir('moPx', !somme); voir('moFee', !somme);
+    $('moQtyL').textContent = somme ? 'Montant (€)' : 'Quantité';
+    $('moSym').placeholder = pea ? 'WPEA, Air Liquide ou code ISIN' : 'BTC';
+    $('moSyms').innerHTML = (pea ? PEA.options() : [...new Set([...Object.keys(cryptoH || {}), ...Object.keys(etfH || {}), ...Object.keys(CGM)])]).sort().map(s => `<option value="${s.replace(/&/g, '&amp;')}">`).join('');
+    moTot();
+  };
   window.moTot = function () {
     const q = num($('moQty').value), p = num($('moPx').value), f = num($('moFee').value) || 0;
     const side = document.querySelector('input[name=moSide]:checked').value;
+    if (side === 'dep' || side === 'div') { $('moTot').innerHTML = q > 0 ? `${side === 'dep' ? 'Tu verses' : 'Tu reçois'} <b>${fe(q)}</b>` : ''; return; }
     $('moTot').innerHTML = q > 0 && p > 0 ? `${side === 'buy' ? 'Tu paies' : 'Tu reçois'} <b>${fe(side === 'buy' ? q * p + f : q * p - f)}</b>` : '';
   };
-  document.addEventListener('change', e => { if (e.target && e.target.name === 'moSide') moTot(); });
+  document.addEventListener('change', e => { if (e.target && (e.target.name === 'moSide' || e.target.id === 'moAcct')) moCompte(); });
 
   window.addManual = async function (ev) {
     ev.preventDefault();
     const err = t => { $('moErr').textContent = t; return false; };
-    const sym = $('moSym').value.trim().toUpperCase(), acct = $('moAcct').value;
-    const side = document.querySelector('input[name=moSide]:checked').value;
-    const qty = num($('moQty').value), price = num($('moPx').value), fee = num($('moFee').value) || 0;
+    const acct = $('moAcct').value, side = document.querySelector('input[name=moSide]:checked').value;
+    const somme = side === 'dep' || side === 'div';
+    const sym = side === 'dep' ? 'EUR' : acct === 'PEA' ? PEA.trouver($('moSym').value) : $('moSym').value.trim().toUpperCase();
+    if (!sym) return err('Titre inconnu : saisis son code ISIN (12 caractères), affiché dans Trade Republic.');
+    const qty = num($('moQty').value), price = somme ? 1 : num($('moPx').value), fee = somme ? 0 : num($('moFee').value) || 0;
     const dt = new Date($('moDate').value);
     if (!/^[A-Z0-9.]{1,15}$/.test(sym)) return err('Actif invalide.');
-    if (!(qty > 0)) return err('Quantité invalide.');
+    if (!(qty > 0)) return err(somme ? 'Montant invalide.' : 'Quantité invalide.');
     if (!(price > 0)) return err('Prix invalide.');
     if (isNaN(dt) || dt > Date.now() + 36e5) return err('Date invalide (pas dans le futur).');
     if (side === 'sell') {
       const h = heldQty(acct, sym);
-      if (qty > h * 1.0001 + 1e-9) return err(`Tu ne détiens que ${fqty(Math.max(0, h))} ${sym} sur ${ACCT[acct]}.`);
+      if (qty > h * 1.0001 + 1e-9) return err(`Tu ne détiens que ${fqty(Math.max(0, h))} ${acct === 'PEA' ? PEA.nom(sym) : sym} sur ${ACCT[acct]}.`);
     }
     const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), acct, side, sym, qty: +qty.toPrecision(12), price: +price.toPrecision(12), fee: +fee.toPrecision(8), date: dt.toISOString() };
-    const before = list.slice();
-    list.push(e); saveLocal();
-    const j = await saveServer();
-    if (!j || j.status !== 'ok') { list = before; saveLocal(); return err('Non enregistré : ' + ((j && j.message) || 'script injoignable') + '.'); }
+    if (acct === 'PEA') {
+      const r = await PEA.ajouter(e);
+      if (r !== true) return err('Non enregistré : ' + r + '.');
+    } else {
+      const before = list.slice();
+      list.push(e); saveLocal();
+      const j = await saveServer();
+      if (!j || j.status !== 'ok') { list = before; saveLocal(); return err('Non enregistré : ' + ((j && j.message) || 'script injoignable') + '.'); }
+    }
     try { localStorage.setItem('vault_manual_acct', acct); } catch (x) {}
     $('moQty').value = ''; $('moFee').value = '0'; $('moSym').value = ''; $('moTot').innerHTML = '';
     await recompute();
     $('moErr').textContent = '';
     closeManual();
-    if (typeof setS === 'function') setS(`${side === 'buy' ? 'Achat' : 'Vente'} ${sym} ajouté${side === 'sell' ? 'e' : ''}`, true);
+    if (typeof setS === 'function') setS(`${SENS[side]} ajouté${side === 'sell' ? 'e' : ''}`, true);
     return false;
   };
   window.delManual = async function (id) {
@@ -174,5 +204,6 @@
     try { window.renderSignals && window.renderSignals(); } catch (e) {}
     renderList();
   }
+  window.recomputeManual = recompute;
   document.addEventListener('DOMContentLoaded', renderList);
 })();

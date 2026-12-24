@@ -1,0 +1,34 @@
+name: PEA
+
+# Ajoute au PEA de VAULT les opérations lues dans Parqet. Le message arrive chiffré (voir pont/coffre.py)
+# et repart vers le script Google privé : rien n'est écrit dans ce dépôt public.
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: "Message chiffré (vide : affiche la clé publique)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pea
+  cancel-in-progress: false
+
+jobs:
+  pea:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet cryptography==46.0.3
+      - name: Mise à jour du PEA
+        env:
+          VAULT_KEY: ${{ secrets.VAULT_KEY }}
+          MESSAGE: ${{ inputs.message }}
+        run: python pont/recevoir.py

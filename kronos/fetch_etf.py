@@ -1,4 +1,4 @@
-"""Daily ETF quotes for the Revolut Robo positions -> data/etf.json (Yahoo Finance chart API, no key).
+"""Daily quotes (Yahoo Finance chart API, no key): Revolut Robo ETFs -> data/etf.json, PEA securities -> data/pea.json.
 
 For each ticker: last close, change over 1 session / 7 days / 30 days / 1 year, and 60 closes for the sparkline.
 Closes are split-adjusted by Yahoo. Run:  python kronos/fetch_etf.py --out data/etf.json
@@ -43,18 +43,15 @@ def change(pts, days):
     return c_last / prev[-1] - 1
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "etf.json"))
-    a = ap.parse_args()
-    out = {"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "etfs": {}}
-    for tk, cands in SYMBOLS.items():
+def quotes(symbols):
+    out = {}
+    for tk, cands in symbols.items():
         for sym in cands:
             try:
                 meta, pts = chart(sym)
                 if len(pts) < 2 or meta.get("currency") != "EUR":
                     continue
-                out["etfs"][tk] = {
+                out[tk] = {
                     "symbol": sym, "name": (meta.get("longName") or meta.get("shortName") or tk).replace("Amundi Index Solutions - ", "").replace("Amundi ETF ICAV - ", ""),
                     "price": round(pts[-1][1], 4), "date": datetime.fromtimestamp(pts[-1][0], timezone.utc).strftime("%Y-%m-%d"),
                     "ch1d": pts[-1][1] / pts[-2][1] - 1, "ch7d": change(pts, 7), "ch30d": change(pts, 30), "ch1y": change(pts, 360),
@@ -65,11 +62,35 @@ def main():
                 print(tk, sym, "failed:", e)
             time.sleep(0.4)
         time.sleep(0.4)
-    if not out["etfs"]:
+    return out
+
+
+def write(path, key, data):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump({"generated": datetime.now(timezone.utc).isoformat(timespec="seconds"), key: data}, f, separators=(",", ":"))
+    print("wrote", path, len(data), "quotes")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "etf.json"))
+    ap.add_argument("--univers", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "pea_univers.json"))
+    a = ap.parse_args()
+    etfs = quotes(SYMBOLS)
+    if not etfs:
         raise SystemExit("no ETF quote fetched; keeping the previous file")
-    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    json.dump(out, open(a.out, "w"), separators=(",", ":"))
-    print("wrote", a.out, len(out["etfs"]), "ETFs")
+    write(a.out, "etfs", etfs)
+    # PEA: quotes for a broad public list of eligible securities, keyed by ISIN. The list is generic on purpose:
+    # it must never be reduced to the securities actually held (this repository is public).
+    try:
+        with open(a.univers, encoding="utf-8") as f:
+            uni = json.load(f)
+        pea = quotes({isin: [y] for isin, (_, _, y) in uni.items()})
+        if pea:
+            write(os.path.join(os.path.dirname(os.path.abspath(a.out)), "pea.json"), "titres", pea)
+    except Exception as e:  # noqa - PEA quotes must not break the ETF file
+        print("PEA quotes failed:", e)
 
 
 if __name__ == "__main__":
