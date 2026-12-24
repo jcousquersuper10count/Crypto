@@ -70,7 +70,7 @@ function decider({ numeros, ops, manuels, reglages, auj }) {
   let libre = especes;
   const etf = lignes.filter(x => ETFS[x.isin]).reduce((s, x) => s + x.val, 0);
   // 1 € d'activation n'est pas encore un versement à placer
-  if (!(R.capital >= 100)) out.push({ type: 'CHOISIR', nom: 'Ton versement', journal: 'Il n\'est pas encore arrivé dans VAULT.', regle: 'Il apparaîtra à la prochaine lecture de Parqet. Pour aller plus vite : « ＋ Opération », compte PEA, Versement.' });
+  if (!(R.capital >= 100)) out.push({ type: 'CHOISIR', nom: 'Ton versement', journal: 'Il n\'est pas encore arrivé dans VAULT.', regle: 'Il arrivera tout seul le soir où tu auras synchronisé Parqet. Pour aller plus vite : « ＋ Opération », compte PEA, Versement.' });
   else if (R.part === null) out.push({ type: 'CHOISIR', nom: "Ta part d'actions", journal: "C'est la part du PEA investie en bourse, ETF Monde compris. Le reste attend en espèces.", regle: "Choisis 40, 60 ou 80 % : VAULT calcule le montant à placer sur l'ETF Monde." });
   else {
     const m = Math.min(R.capital * R.part / 100 - R.poche - etf, libre);

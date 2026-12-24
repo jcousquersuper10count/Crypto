@@ -41,22 +41,18 @@ def taille(liste):
     return len(json.dumps(liste, ensure_ascii=False, separators=(",", ":")))
 
 
-def source(op):
-    return op[0].split("-")[0]
-
-
 def nouvelles(connues, recues, non):
     """Écarte ce qui est déjà noté : même identifiant, opération supprimée dans VAULT, ou même titre, même sens
-    et même quantité à trois jours près venant d'une autre source (saisie à la main, fichier CSV)."""
-    ids, pris, neuves = {o[0] for o in connues}, set(), []
-    pris |= {o[0] for o in recues if o[0] in ids}
+    et même quantité à trois jours près sous un autre identifiant (saisie à la main, fichier CSV, portefeuille
+    Parqet recréé). Tout l'historique est envoyé à chaque fois : un identifiant reçu n'est donc pas un double."""
+    ids, pris, neuves = {o[0] for o in connues}, {o[0] for o in recues}, []
     jour = lambda o: dt.date.fromisoformat(o[1])
     valeur = lambda o: o[5] or o[6]
     for o in recues:
         if o[0] in ids or o[0] in non:
             continue
         ids.add(o[0])
-        double = next((x for x in connues if x[0] not in pris and source(x) != source(o) and x[2:4] == o[2:4]
+        double = next((x for x in connues if x[0] not in pris and x[2:4] == o[2:4]
                        and abs((jour(x) - jour(o)).days) <= 3 and abs(valeur(x) / valeur(o) - 1) < 0.01), None)
         if double:
             pris.add(double[0])
