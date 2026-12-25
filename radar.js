@@ -73,6 +73,7 @@
     const nfav = Object.values(C).filter(c => c.ecart50 > 0).length;
 
     root.innerHTML = `${hero}
+      <p class="ag-warn"><b>Ne suis pas cette liste avec de l'argent réel pour l'instant.</b> Un test plus complet, qui compte les cryptos disparues, donne −93 % depuis mars 2021 pour cette règle (détail dans l'onglet Robot). Les résultats ci-dessous sont trop flatteurs.</p>
       <p class="ag-warn">Indications d'une règle <b>en test</b>, pas un conseil en investissement. La règle a été fixée avant le test et n'est pas réglée après coup. Sur 2 ans elle a fait mieux que le Bitcoin, mais avec des reculs jusqu'à ${pc(D.tests['2 ans'].res.C.recul_max, 0)} : bien au-delà de ton arrêt à −20 %.</p>
       <section class="ag-panel"><div class="ag-ph"><h3>Test sur l'historique</h3><div class="ag-tabs">${tabs}</div></div>
         <p class="sub">Du ${fd(T.debut)} au ${fd(T.fin)}. Décision le lundi à la clôture, exécution le lendemain, moitié de l'écart Neverless payée à chaque ordre. L'univers est celui d'aujourd'hui : les cryptos disparues entre-temps n'y sont pas, ce qui flatte les résultats (surtout le panier).</p>

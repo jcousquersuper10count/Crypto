@@ -1,0 +1,43 @@
+name: Robot fictif
+
+# Passage du robot de trading fictif (kronos/robot.py) toutes les 4 heures. Aucun ordre réel, aucune clé.
+on:
+  schedule:
+    - cron: "43 2,6,10,14,18,22 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["kronos/robot.py", ".github/workflows/robot.yml"]
+
+permissions:
+  contents: write
+
+# même groupe que « Signaux Kronos » : les deux publient dans data/, jamais en même temps
+concurrency:
+  group: signals
+  cancel-in-progress: false
+
+jobs:
+  robot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # après une attente, repartir du dernier état publié
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests des règles
+        run: python kronos/test_robot.py
+      - name: Passage du robot
+        run: python kronos/robot.py --out data/robot.json
+      - name: Publier
+        run: |
+          git config user.name "kronos-bot"
+          git config user.email "kronos-bot@users.noreply.github.com"
+          git add data/robot.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Robot fictif : passage du $(date -u +'%F %H:%M')"
+          git pull --rebase origin main
+          git push
