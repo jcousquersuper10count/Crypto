@@ -61,6 +61,8 @@ function decider({ numeros, ops, manuels, reglages, auj }) {
       else if (l.avis === 'VP' && !(x.venteLe && x.venteLe >= (l.depuis || n.date))) { a.type = 'ALLÉGER'; a.qte = Math.max(1, Math.floor(x.qte / 2)); a.montant = a.qte * x.c.prix; a.regle = "Vente partielle : l'outil propose de céder la moitié, une seule fois."; }
       else if (l.avis === 'VP') a.regle = 'Tu as déjà allégé depuis cet avis : garde le reste.';
       else if (l.avis === 'APP') { a.type = 'VÉRIFIER'; a.regle = 'Une offre est en cours : réponds dans Trade Republic avant la date limite.'; }
+      // achetée au-dessus du plafond : c'est un choix, on ne le défait pas ; on allège seulement une ligne qui a trop grossi
+      else if (poids > 10 && x.cout / total > .1) a.regle = `La ligne pèse ${poids.toFixed(0)} % du PEA, au-dessus du plafond de 10 % par action : ne la renforce pas.`;
       else if (poids > 10) { a.type = 'ALLÉGER'; a.qte = Math.max(1, Math.ceil((x.val - total * .1) / x.c.prix)); a.montant = a.qte * x.c.prix; a.regle = `La ligne pèse ${poids.toFixed(0)} % du PEA, au-dessus du plafond de 10 % par action.`; }
       else if (pot !== null && pot <= 0) a.regle = "Le cours a atteint l'objectif : garde, sans racheter, et surveille le prochain numéro.";
       else a.regle = pot !== null ? `Encore ${pot.toFixed(0)} % sous l'objectif : pas de raison de vendre.` : 'Aucun signal de vente.';
@@ -71,10 +73,12 @@ function decider({ numeros, ops, manuels, reglages, auj }) {
   const etf = lignes.filter(x => ETFS[x.isin]).reduce((s, x) => s + x.val, 0);
   // 1 € d'activation n'est pas encore un versement à placer
   if (!(R.capital >= 100)) out.push({ type: 'CHOISIR', nom: 'Ton versement', journal: 'Il n\'est pas encore arrivé dans VAULT.', regle: 'Il arrivera tout seul le soir où tu auras synchronisé Parqet. Pour aller plus vite : « ＋ Opération », compte PEA, Versement.' });
-  else if (R.part === null) out.push({ type: 'CHOISIR', nom: "Ta part d'actions", journal: "C'est la part du PEA investie en bourse, ETF Monde compris. Le reste attend en espèces.", regle: "Choisis 40, 60 ou 80 % : VAULT calcule le montant à placer sur l'ETF Monde." });
+  else if (R.part === null) out.push({ type: 'CHOISIR', nom: "Ta part d'actions", journal: "C'est la part du PEA investie en bourse, ETF Monde compris. Le reste attend en espèces.", regle: "Choisis 40, 60, 80 ou 100 % : VAULT calcule le montant à placer sur l'ETF Monde." });
   else {
-    const m = Math.min(R.capital * R.part / 100 - R.poche - etf, libre);
-    if (m >= 100) { out.push({ type: 'ACHETER', isin: R.etf, nom: ETFS[R.etf], montant: m, journal: 'Le socle : environ 1 500 grandes entreprises des pays développés.', regle: `${R.part} % d'actions sur ${eur(R.capital)}, moins ${eur(R.poche)} réservés aux actions en direct.` }); libre -= m; }
+    // les actions déjà achetées comptent pour leur vrai montant quand elles dépassent leur budget
+    const directes = Math.max(R.poche, lignes.filter(x => !ETFS[x.isin]).reduce((s, x) => s + x.val, 0));
+    const m = Math.min(R.capital * R.part / 100 - directes - etf, libre);
+    if (m >= 100) { out.push({ type: 'ACHETER', isin: R.etf, nom: ETFS[R.etf], montant: m, journal: 'Le socle : environ 1 500 grandes entreprises des pays développés.', regle: `${R.part} % d'actions sur ${eur(R.capital)}, moins ${eur(directes)} ${directes > R.poche ? 'déjà en actions' : 'réservés aux actions'} en direct.` }); libre -= m; }
   }
   const actions = lignes.filter(x => !ETFS[x.isin]), candidats = [];
   let place = R.lignes - actions.length, reste = Math.min(R.poche - actions.reduce((s, x) => s + x.cout, 0), libre);
