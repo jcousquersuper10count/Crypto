@@ -69,6 +69,7 @@ def main():
     p.add_argument("--ajouter", nargs="*", default=[])
     p.add_argument("--investir")
     p.add_argument("--regler", nargs="*", default=[], help="réglages pas encore choisis dans VAULT, ex. prevu=1000")
+    p.add_argument("--corriger", nargs="*", default=[], help="remplace un réglage envoyé auparavant, ex. prevu=1000:2000")
     p.add_argument("--essai", action="store_true", help="n'envoie rien")
     o = p.parse_args()
     with open(o.activites, encoding="utf-8") as f:
@@ -79,6 +80,8 @@ def main():
     msg = {"ops": ops, "lu": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     if o.regler:
         msg["regl"] = {k: float(v) for k, v in (x.split("=") for x in o.regler)}
+    if o.corriger:
+        msg["corrections"] = [[k, *map(float, v.split(":"))] for k, v in (x.split("=") for x in o.corriger)]
     if o.investir:
         with open(o.investir, encoding="utf-8") as f:
             msg["investir"] = json.load(f)

@@ -161,7 +161,7 @@
 
     const aFaireIci = D.actions.filter(a => a.type !== 'GARDER' || !D.actions.some(b => b.type === 'ACHETER' && b.isin === a.isin));
     $('peActions').innerHTML = aFaireIci.map(a => `<li class="pe-a"><span class="hm-badge ${badge[a.type]}">${mot[a.type]}</span><div><b>${esc(a.nom)}</b>${combien(a) ? `<span class="pe-q">${combien(a)}</span>` : ''}<small>${esc(a.journal)}</small><small>${esc(a.regle)}${a.max ? ` Ne pas payer plus de ${eur(a.max)}.` : ''}</small>
-      ${a.type === 'CHOISIR' && E.P.versements > 0 ? `<div class="pe-parts">${[40, 60, 80].map(p => `<button type="button" class="hm-link" onclick="PEA.part(${p})">${p} %</button>`).join('')}</div>` : ''}</div></li>`).join('')
+      ${a.type === 'CHOISIR' && E.P.versements > 0 ? `<div class="pe-parts">${[40, 60, 80, 100].map(p => `<button type="button" class="hm-link" onclick="PEA.part(${p})">${p} %</button>`).join('')}</div>` : ''}</div></li>`).join('')
       + (D.perime && n ? '<li class="pe-a"><span class="hm-badge warn">Journal</span><div><b>Aucun achat d\'action proposé</b><small>Le dernier numéro importé a plus de 10 jours. Importe celui de la semaine.</small></div></li>' : '');
     $('peOpsN').textContent = `Opérations (${ops.length})`;
     $('peOps').innerHTML = ops.slice().sort((a, b) => a.date < b.date ? 1 : -1).map(o => `<li><span><b>${TYPES[o.type]}${o.type === 'versement' ? '' : ' ' + esc(nomDe(o.isin, o.nom))}</b> · ${o.qte ? `${fq(o.qte)} à ${eur(o.prix)}` : eur(o.prix)}<small>${R.dfr(o.date)} · ${{ pq: 'lue dans Parqet', tr: 'importée', m: 'saisie à la main' }[source(o)] || ''}</small></span><button type="button" class="mo-del" onclick="PEA.supprimer('${esc(o.id)}',this)">Supprimer</button></li>`).join('') || '<li class="muted">Aucune opération.</li>';

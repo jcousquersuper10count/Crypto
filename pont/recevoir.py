@@ -82,9 +82,14 @@ def fusionner(manuel, msg, maintenant):
     ops = ops + nouvelles(ops, recues, set(non))
     # un réglage déjà choisi dans VAULT n'est jamais remplacé
     regl = {k: v for k, v in (msg.get("regl") or {}).items() if k in REGLAGES and isinstance(v, (int, float)) and v > 0}
+    # corrections [clé, ancienne valeur, nouvelle] : sans effet si le réglage a été changé dans VAULT entre-temps
+    actuels = dict(boite.get("regl") or {})
+    for cle, avant, apres in msg.get("corrections") or []:
+        if cle in REGLAGES and actuels.get(cle) == avant and apres > 0:
+            actuels[cle] = apres
     lu = msg.get("lu") or boite.get("lu") or ""
     liste = [e for e in manuel if e.get("id") not in (BOITE, BOITEI)]
-    liste.append(ligne(BOITE, {"ops": ops, "regl": {**regl, **(boite.get("regl") or {})}, "non": non[-NON_MAX:], "lu": lu}))
+    liste.append(ligne(BOITE, {"ops": ops, "regl": {**regl, **actuels}, "non": non[-NON_MAX:], "lu": lu}))
     if journal:
         complet = liste + [ligne(BOITEI, {k: journal[k] for k in ("num", "jour", "z")})]
         if taille(complet) <= MAX:
