@@ -16,6 +16,7 @@ from coffre import cle_publique, dechiffrer
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOITE, BOITEI, MAX = "vault-pea", "vault-investir", 8500  # mêmes valeurs que dans pea.js
 NON_MAX = 60
+REGLAGES = ("prevu", "part", "poche", "ligne", "lignes", "potentiel", "perte")
 
 
 def gas_url():
@@ -79,9 +80,11 @@ def fusionner(manuel, msg, maintenant):
     if not all(valide(o) for o in recues):
         raise ValueError
     ops = ops + nouvelles(ops, recues, set(non))
+    # un réglage déjà choisi dans VAULT n'est jamais remplacé
+    regl = {k: v for k, v in (msg.get("regl") or {}).items() if k in REGLAGES and isinstance(v, (int, float)) and v > 0}
     lu = msg.get("lu") or boite.get("lu") or ""
     liste = [e for e in manuel if e.get("id") not in (BOITE, BOITEI)]
-    liste.append(ligne(BOITE, {"ops": ops, "regl": boite.get("regl") or {}, "non": non[-NON_MAX:], "lu": lu}))
+    liste.append(ligne(BOITE, {"ops": ops, "regl": {**regl, **(boite.get("regl") or {})}, "non": non[-NON_MAX:], "lu": lu}))
     if journal:
         complet = liste + [ligne(BOITEI, {k: journal[k] for k in ("num", "jour", "z")})]
         if taille(complet) <= MAX:
