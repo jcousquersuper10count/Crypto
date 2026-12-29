@@ -259,7 +259,7 @@ Compter environ une heure sur processeur. Il faut cloner Kronos dans `kronos/Kro
 - **Saisie :** « ＋ Opération », compte PEA : achat, vente, versement, dividende. Le titre se saisit par nom, code ou ISIN. Le CSV de Trade Republic ajoute les opérations nouvelles sans effacer les anciennes ; s'il indique le type de compte, seules celles du PEA sont proposées.
 - **Cours :** `kronos/fetch_etf.py` écrit `data/pea.json` chaque matin (clôture, Yahoo). À défaut : cours du dernier numéro d'Investir, puis dernier prix payé.
 - **Espèces :** versements − achats + ventes + dividendes − frais. Sans versement saisi, seuls les titres comptent.
-- **Règles :** part d'actions cible, budget et nombre d'actions en direct, potentiel minimal, perte, journal de moins de 10 jours. La règle « poids max par ETF » de l'accueil ne vise pas le PEA, dont l'ETF Monde est le socle.
+- **Règles :** part d'actions cible, budget et nombre d'actions en direct, potentiel minimal, perte, montant prévu (base des poids), journal de moins de 10 jours. La règle « poids max par ETF » de l'accueil ne vise pas le PEA, dont l'ETF Monde est le socle.
 - **Fiscal :** les ventes du PEA ne sont pas comptées dans la page Fiscal. **Performance :** cette page ne détaille que les cryptos ; le gain du PEA est sur sa page.
 - **Non géré :** divisions d'actions, Parqet (VAULT ne peut pas le lire).
 

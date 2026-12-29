@@ -33,15 +33,21 @@ function lireNumero(pages) {
       if (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(t) && i[0] > 150 && i[0] < 200 && zone(200, 283, i[1] - 5, i[1] + 2).some(j => /^Pond/.test(j[2]))) {
         const y = i[1], titre = txt(30, 160, y - 1, y + 8).replace('*', ''), av = txt(725, 850, y - 1, y + 14);
         const code = /SP[ÉE]CULATIF/.test(av) ? 'AS' : /BAISSE/.test(av) ? 'AB' : /ACHETER/.test(av) ? 'A' : /CONSERVER/.test(av) ? 'C' : /PARTIELLE/.test(av) ? 'VP' : /VENTE|VENDRE/.test(av) ? 'V' : /[ÉE]CART/.test(av) ? 'E' : /APPORTER/.test(av) ? 'APP' : /ATTENDRE/.test(av) ? 'ATT' : 'ND';
-        const cours = zone(205, 283, y + 10, y + 78).filter(j => /^\d[\d.]*(,\d+)?$/.test(j[2].trim())).map(j => nb(j[2]))[0];
+        // « 105, » et « 75 » arrivent parfois en deux morceaux : on essaie aussi chaque paire voisine sur la même ligne
+        const z = zone(205, 283, y + 10, y + 78).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+        const lus = z.map((j, k) => { const s = z[k + 1]; return /^\d[\d.]*,$/.test(j[2].trim()) && s && Math.abs(s[1] - j[1]) < 2 && /^\d+$/.test(s[2].trim()) ? j[2].trim() + s[2].trim() : j[2].trim(); })
+          .filter(t => /^\d[\d.]*(,\d+)?$/.test(t)).map(nb);
         const prec = nb(txt(366, 392, y + 38, y + 44)), va = nb(txt(326, 366, y + 16, y + 22).replace(/\s/g, ''));
+        const ctl = prec && va !== null ? +(prec * (1 + va / 100)).toFixed(2) : null;
+        // les graduations du graphique tombent parfois dans la même zone : le bon cours est celui qui colle à la variation affichée
+        const cours = ctl ? lus.sort((a, b) => Math.abs(a - ctl) - Math.abs(b - ctl))[0] : lus[0];
         const co = txt(815, 860, y + 45, y + 75), pc = txt(808, 850, y + 24, y + 30);
         const m2 = titre.match(/^(.*?)\s*-\s*([A-Z0-9]+)$/) || [0, titre, ''];
         const note = zone(728, 850, y + 30, y + 37).filter(j => /■/.test(j[2]));
         const per = zone(560, 588, y + 55, y + 72).length;
         add({ isin: t, nom: m2[1], tk: m2[2], cours, avis: code, obj: nb(av), depuis: jour(pc), avant: (pc.match(new RegExp(`^(${AVIS})\\b`)) || [, ''])[1],
           opp: note.filter(j => j[0] < 785).reduce((n, j) => n + carres(j[2]), 0) || null, sec: note.filter(j => j[0] >= 785).reduce((n, j) => n + carres(j[2]), 0) || null,
-          cons: nb((co.match(/Acheter\s*(\d+)/) || [])[1]), sect: txt(30, 160, y + 8, y + 15), ctl: prec && va !== null ? +(prec * (1 + va / 100)).toFixed(2) : null });
+          cons: nb((co.match(/Acheter\s*(\d+)/) || [])[1]), sect: txt(30, 160, y + 8, y + 15), ctl });
       }
       /* cote du SRD : cinq lignes par valeur, l'ISIN est sur la quatrième */
       const s = t.match(/-\s*([A-Z]{2}[A-Z0-9]{9}\d)$/);

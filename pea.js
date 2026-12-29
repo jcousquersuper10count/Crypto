@@ -110,12 +110,12 @@
       // cotation refusée si elle s'écarte trop du dernier prix payé (mauvais symbole, division du titre)
       if (c && c.price > 0 && (!ref || Math.abs(c.price / ref - 1) < 0.4 || R.jours(x.dernier.date, c.date) > 365)) cours[x.isin] = { prix: c.price, date: c.date, src: 'cours' };
     });
-    const D = R.decider({ numeros, ops: tous, manuels: cours, reglages: Object.assign({}, regl, { capital: Math.max(P.versements, -P.flux) }), auj: auj() });
+    const D = R.decider({ numeros, ops: tous, manuels: cours, reglages: Object.assign({}, regl, { capital: Math.max(P.versements, -P.flux, regl.prevu || 0) }), auj: auj() });
     D.lignes.forEach(x => { x.nom = nomDe(x.isin, x.nom); x.tk = tkDe(x.isin); x.q = cours[x.isin] ? cotes[x.isin] : null; });
     D.actions.forEach(a => { if (a.isin && a.type !== 'CHOISIR') a.nom = nomDe(a.isin, a.nom); });
     // sans versement saisi, les espèces sont inconnues : on ne compte que les titres
-    const especes = P.versements > 0 ? Math.max(0, D.especes) : 0;
-    return cache = { j: auj(), D, P, tous, especes, titres: D.lignes.reduce((s, x) => s + x.val, 0), total: D.lignes.reduce((s, x) => s + x.val, 0) + especes, decouvert: P.versements > 0 && D.especes < -1 ? -D.especes : 0 };
+    const reste = P.versements + P.flux, especes = P.versements > 0 ? Math.max(0, reste) : 0;
+    return cache = { j: auj(), D, P, tous, especes, titres: D.lignes.reduce((s, x) => s + x.val, 0), total: D.lignes.reduce((s, x) => s + x.val, 0) + especes, decouvert: P.versements >= 100 && reste < -1 && !lu ? -reste : 0 };
   }
   const actif = () => ops.length > 0;
 
@@ -205,7 +205,7 @@
     if (!d) { d = document.createElement('dialog'); d.id = 'peDlg'; d.className = 'mo-dlg'; document.body.appendChild(d); }
     const f = (k, l, h) => `<label>${l}<input type="number" min="0" step="any" name="${k}" value="${V[k] == null ? '' : V[k]}" ${k === 'part' ? 'max="100"' : 'required'}><small>${h}</small></label>`;
     d.innerHTML = `<form method="dialog" style="padding:1.3rem 1.4rem 1.2rem;display:grid;gap:.9rem"><div class="mo-head"><h3>Mes règles pour le PEA</h3><button type="button" class="mo-x" onclick="this.closest('dialog').close()" aria-label="Fermer">✕</button></div>
-      <div class="mo-grid rk-grid">${f('part', 'Part d\'actions (%)', 'ETF Monde compris, le reste en espèces')}${f('poche', 'Budget actions en direct (€)', 'pris sur la part d\'actions')}${f('ligne', 'Montant par action (€)', 'au plus, à l\'achat')}${f('lignes', 'Nombre d\'actions', 'au plus, en direct')}${f('potentiel', 'Potentiel minimal (%)', 'écart entre le cours et l\'objectif')}${f('perte', 'Alerte de perte (%)', 'par rapport à ton prix d\'achat')}</div>
+      <div class="mo-grid rk-grid">${f('prevu', 'Montant prévu sur le PEA (€)', 'versé ou non : les poids sont calculés dessus')}${f('part', 'Part d\'actions (%)', 'ETF Monde compris, le reste en espèces')}${f('poche', 'Budget actions en direct (€)', 'pris sur la part d\'actions')}${f('ligne', 'Montant par action (€)', 'au plus, à l\'achat')}${f('lignes', 'Nombre d\'actions', 'au plus, en direct')}${f('potentiel', 'Potentiel minimal (%)', 'écart entre le cours et l\'objectif')}${f('perte', 'Alerte de perte (%)', 'par rapport à ton prix d\'achat')}</div>
       <p class="mo-err" role="alert"></p><div class="mo-actions"><button type="submit" class="uz-btn">Enregistrer</button></div></form>`;
     d.querySelector('form').onsubmit = async ev => {
       ev.preventDefault(); const o = {};
@@ -224,7 +224,7 @@
     try {
       dire('Ouverture du PDF…');
       if (!window.pdfjsLib) await script_('vendor/pdfjs/pdf.min.js');
-      if (!window.lireNumero) await script_('pea-lecture.js');
+      if (!window.lireNumero) await script_('pea-lecture.js?v=202612291430');
       pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js';
       const d = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), verbosity: 0, isEvalSupported: false }).promise, pages = [];
       for (let i = 1; i <= d.numPages; i++) {
