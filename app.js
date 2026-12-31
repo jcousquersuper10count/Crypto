@@ -384,7 +384,7 @@ const topPct=items[0]?(items[0].usd/tot*100):0;
 const over20=items.filter(i=>i.usd/tot>0.2).length;
 // Sectors
 const sectorMap={};
-items.forEach(i=>{const sec=i.pea?(i.socle?'ETF_World':i.action?'Actions_PEA':'Espèces'):getSector(i.sym);sectorMap[sec]=(sectorMap[sec]||0)+i.usd;});
+items.forEach(i=>{const sec=i.pea?(i.socle?(i.sym==='PAEEM'?'ETF_EM':'ETF_World'):i.action?'Actions_PEA':'Espèces'):getSector(i.sym);sectorMap[sec]=(sectorMap[sec]||0)+i.usd;});
 const nbSectors=Object.keys(sectorMap).filter(s=>sectorMap[s]/tot>0.02).length;
 // Risk score (0-100, lower=safer)
 let score=0;

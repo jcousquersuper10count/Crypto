@@ -9,7 +9,7 @@ VAULT est un tableau de bord personnel, protégé par mot de passe. Il regroupe 
 - **Neverless** (crypto) ;
 - **Revolut Crypto** ;
 - **Revolut Robo-Advisor** (ETF) ;
-- **PEA** (Trade Republic : ETF Monde et actions).
+- **PEA** (Trade Republic : ETF Monde, ETF Pays émergents et actions).
 
 Il calcule chaque matin un signal d'achat ou de vente pour les cryptos suivies, et sa page d'accueil dit en une phrase quoi faire aujourd'hui.
 

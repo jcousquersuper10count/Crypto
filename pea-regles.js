@@ -4,7 +4,8 @@
 'use strict';
 const LIB = { A: 'Acheter', AS: 'Achat spéculatif', AB: 'Acheter en baisse', C: 'Conserver', ATT: 'Attendre', V: 'Vendre', VP: 'Vente partielle', VH: 'Vendre en hausse', E: "Rester à l'écart", APP: "Apporter à l'offre", ND: 'Pas d’avis' };
 const ACHAT = ['A', 'AS', 'AB'], SORTIE = ['V', 'E', 'VH'];
-const ETFS = { IE0002XZSHO1: 'ETF Monde iShares (WPEA)', FR001400U5Q4: 'ETF Monde Amundi (DCAM)' };
+const ETFS = { IE0002XZSHO1: 'ETF Monde iShares (WPEA)', FR001400U5Q4: 'ETF Monde Amundi (DCAM)', FR0013412020: 'ETF Pays émergents Amundi (PAEEM)' };
+const EMERGENTS = 'FR0013412020';
 const DEFAUT = { capital: 0, part: null, poche: 2000, ligne: 700, lignes: 3, etf: 'IE0002XZSHO1', potentiel: 15, perte: 25 };
 /* foncières cotées (SIIC) : exclues du PEA */
 const SIIC = ['FR0000033219', 'FR0010481960', 'FR0010828137', 'FR0000064578', 'FR0000060303', 'FR0010040865', 'FR0000035081', 'FR0000121964', 'FR0010241638', 'FR0013326246'];
@@ -52,7 +53,7 @@ function decider({ numeros, ops, manuels, reglages, auj }) {
   const age = n ? jours(n.date, auj) : null, perime = age === null || age > 10;
   for (const x of lignes) {
     const l = x.conseil, a = { isin: x.isin, nom: x.nom, type: 'GARDER' };
-    if (ETFS[x.isin]) { a.journal = 'ETF Monde : le socle de ton PEA.'; a.regle = 'On ne vend pas le socle sur un avis hebdomadaire.'; }
+    if (ETFS[x.isin]) { a.journal = x.isin === EMERGENTS ? 'ETF Pays émergents : il complète ton ETF Monde, qui ne couvre que les pays développés.' : 'ETF Monde : le socle de ton PEA.'; a.regle = 'On ne vend pas un ETF de long terme sur un avis hebdomadaire.'; }
     else if (!l) { a.type = 'VÉRIFIER'; a.journal = 'Pas de conseil trouvé dans le dernier numéro importé.'; a.regle = "Sans avis récent, l'outil ne tranche pas : regarde la page de la valeur dans le journal."; }
     else {
       const pot = l.obj ? (l.obj / x.c.prix - 1) * 100 : null, poids = x.val / total * 100;
@@ -73,7 +74,7 @@ function decider({ numeros, ops, manuels, reglages, auj }) {
   const etf = lignes.filter(x => ETFS[x.isin]).reduce((s, x) => s + x.val, 0);
   // 1 € d'activation n'est pas encore un versement à placer
   if (!(R.capital >= 100)) out.push({ type: 'CHOISIR', nom: 'Ton versement', journal: 'Il n\'est pas encore arrivé dans VAULT.', regle: 'Il arrivera tout seul le soir où tu auras synchronisé Parqet. Pour aller plus vite : « ＋ Opération », compte PEA, Versement.' });
-  else if (R.part === null) out.push({ type: 'CHOISIR', nom: "Ta part d'actions", journal: "C'est la part du PEA investie en bourse, ETF Monde compris. Le reste attend en espèces.", regle: "Choisis 40, 60, 80 ou 100 % : VAULT calcule le montant à placer sur l'ETF Monde." });
+  else if (R.part === null) out.push({ type: 'CHOISIR', nom: "Ta part d'actions", journal: "C'est la part du PEA investie en bourse, ETF compris. Le reste attend en espèces.", regle: "Choisis 40, 60, 80 ou 100 % : VAULT calcule le montant à placer sur l'ETF Monde." });
   else {
     // les actions déjà achetées comptent pour leur vrai montant quand elles dépassent leur budget
     const directes = Math.max(R.poche, lignes.filter(x => !ETFS[x.isin]).reduce((s, x) => s + x.val, 0));
